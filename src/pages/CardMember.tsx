@@ -14,7 +14,7 @@ export default function CardMember() {
   const { code = "" } = useParams();
   const normalizedCode = code.toUpperCase();
   const storageKey = `guru-card-session-${normalizedCode}`;
-  const [session, setSession] = useState(() => sessionStorage.getItem(storageKey) || "");
+  const [session, setSession] = useState(() => { try { return localStorage.getItem(storageKey) || ""; } catch { return ""; } });
   const [pin, setPin] = useState("");
   const [unlocking, setUnlocking] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -34,10 +34,17 @@ export default function CardMember() {
       const result = await memberAction<DashboardData>("dashboard", { session: token });
       setData(result);
     } catch (refreshError) {
-      sessionStorage.removeItem(storageKey);
-      setSession("");
-      setData(null);
-      setError(refreshError instanceof Error ? refreshError.message : "Enter your PIN again.");
+      const message = refreshError instanceof Error ? refreshError.message : "Something went wrong.";
+      // Only sign out when the session itself is no longer valid; otherwise keep the member signed in.
+      if (/session|expired|inactive|frozen/i.test(message)) {
+        try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+        setSession("");
+        setData(null);
+        setError(message);
+      } else {
+        toast.error(`Couldn't refresh your card: ${message}`);
+        if (!data) setError(message);
+      }
     } finally { setLoading(false); }
   }, [session, storageKey]);
 
@@ -47,7 +54,7 @@ export default function CardMember() {
     event.preventDefault(); setUnlocking(true); setError("");
     try {
       const result = await memberAction<{ session: string }>("unlock", { code: normalizedCode, pin });
-      sessionStorage.setItem(storageKey, result.session);
+      try { localStorage.setItem(storageKey, result.session); } catch { /* private mode */ }
       setSession(result.session); setPin("");
       await refresh(result.session);
     } catch (unlockError) { setError(unlockError instanceof Error ? unlockError.message : "Unable to unlock card."); }
@@ -55,7 +62,7 @@ export default function CardMember() {
   }
 
   function lock() {
-    sessionStorage.removeItem(storageKey); setSession(""); setData(null); setCart({}); setTab("card");
+    try { localStorage.removeItem(storageKey); } catch { /* ignore */ } setSession(""); setData(null); setCart({}); setTab("card");
   }
 
   async function downloadCard() {
