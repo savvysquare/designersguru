@@ -45,7 +45,7 @@ export default function CardLanding() {
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-12 md:px-[60px] md:pb-28 md:pt-20 lg:grid-cols-[1.05fr_.95fr]">
           <div>
             <div className="tag-label mb-6 bg-pastel-orange text-primary"><Sparkles className="mr-1.5 h-3.5 w-3.5" /> Client membership credit</div>
-            <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y        }} className="max-w-3xl text-[46px] font-black leading-[1.02] tracking-[-0.045em] text-foreground sm:text-6xl md:text-7xl">Fund once.<br /><span className="text-primary">Save on every project.</span></motion.h1>
+            <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl text-[46px] font-black leading-[1.02] tracking-[-0.045em] text-foreground sm:text-6xl md:text-7xl">Fund once.<br /><span className="text-primary">Save on every project.</span></motion.h1>
             <p className="mt-6 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Turn your design budget into Guru Card credit. Get member prices, unlock bonus credit and keep your next brand, website or AI project ready to start.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row"><a href="#apply" className="btn-primary">Apply for a Guru Card <ArrowRight className="h-4 w-4" /></a><a href="#tiers" className="btn-outline">See member benefits</a></div>
             <p className="mt-5 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> PIN-protected balance. Not a bank card.</p>

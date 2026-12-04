@@ -8,3 +8,15 @@ verify_jwt = false
 
 [functions.verify-payment]
 verify_jwt = false
+
+[functions.card-apply]
+verify_jwt = false
+
+[functions.card-member]
+verify_jwt = false
+
+[functions.card-admin]
+verify_jwt = false
+
+[functions.card-paystack-webhook]
+verify_jwt = false

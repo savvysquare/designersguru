@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 
 export const inputClass = "w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10";
@@ -18,10 +18,10 @@ export function CardHeader({ eyebrow = "Guru Card", action }: { eyebrow?: string
 }
 
 export function StatusPill({ value }: { value: string }) {
-  return <span className="inline-flex rounded-full border border-border bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-secondary-foreground">{value.replaceAll("_", " ")}</span>;
+  return <span className="inline-flex rounded-full border border-border bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-secondary-foreground">{value.replace(/_/g, " ")}</span>;
 }
 
-export function LoadingButton({ loading, children, className = "", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean }) {
+export function LoadingButton({ loading, children, className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean }) {
   return (
     <button {...props} disabled={loading || props.disabled} className={`inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}>
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}
