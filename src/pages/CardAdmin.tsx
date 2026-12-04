@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import { toast } from "sonner";
 import {
-  BadgeCheck, Ban, Camera, Check, CreditCard, FileText, Landmark, LayoutDashboard, Loader2, LogOut, Printer,
+  BadgeCheck, Ban, Camera, KeyRound, Check, CreditCard, FileText, Landmark, LayoutDashboard, Loader2, LogOut, Printer,
   RefreshCw, ScanLine, Search, Settings, ShoppingBag, Snowflake, Users, Wallet, X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -274,6 +274,14 @@ function MemberDrawer({ member, ledger, balance, onClose, reload }: { member: Ca
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tempPin, setTempPin] = useState("");
+  async function resetPin() {
+    if (!window.confirm(`Reset the PIN for ${member.business_name}? Only do this after confirming you're speaking to the real card holder (e.g. call the phone number on file).`)) return;
+    setBusy(true);
+    try { const { pin } = await adminAction<{ pin: string }>("reset-pin", { memberId: member.id }); setTempPin(pin); toast.success("PIN reset"); }
+    catch (e) { toast.error(errText(e)); }
+    finally { setBusy(false); }
+  }
   async function toggleFreeze() {
     setBusy(true);
     const next = member.status === "frozen" ? "active" : "frozen";
@@ -303,6 +311,12 @@ function MemberDrawer({ member, ledger, balance, onClose, reload }: { member: Ca
         <button disabled={busy} onClick={toggleFreeze} className="flex flex-1 items-center justify-center gap-2 rounded-full border border-border py-2.5 text-xs font-bold">{member.status === "frozen" ? <><Check className="h-4 w-4" /> Unfreeze</> : <><Snowflake className="h-4 w-4" /> Freeze card</>}</button>
         <button onClick={() => printCard(member)} className="flex flex-1 items-center justify-center gap-2 rounded-full border border-border py-2.5 text-xs font-bold"><Printer className="h-4 w-4" /> Print card</button>
       </div>
+      <button disabled={busy} onClick={resetPin} className="mt-2 flex w-full items-center justify-center gap-2 rounded-full border border-border py-2.5 text-xs font-bold"><KeyRound className="h-4 w-4" /> Reset PIN</button>
+      {tempPin && <div className="mt-3 rounded-2xl border border-primary/30 bg-pastel-orange p-4 text-center">
+        <p className="text-xs font-bold">Temporary PIN — share it privately with the card holder</p>
+        <p className="mt-2 font-mono text-3xl font-semibold tracking-[0.3em]">{tempPin}</p>
+        <p className="mt-2 text-xs text-muted-foreground">They should unlock their card with it, then tap "Change PIN" to choose their own. It won't be shown again.</p>
+      </div>}
       <form onSubmit={adjust} className="mt-5 space-y-3 rounded-2xl border border-border p-4">
         <p className="text-sm font-extrabold">Manual adjustment</p>
         <input required type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} font-mono`} placeholder="Amount in ₦ (e.g. 5000 or -5000)" />

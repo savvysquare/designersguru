@@ -13,6 +13,7 @@ const PurchaseSchema = SessionSchema.extend({
   items: z.array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
   notes: z.string().trim().max(1000).optional(),
 });
+const ChangePinSchema = SessionSchema.extend({ currentPin: z.string().regex(/^\d{4,6}$/), newPin: z.string().regex(/^\d{4,6}$/) });
 const CounterSchema = SessionSchema.extend({ amountKobo: z.number().int().min(100).max(100000000000), note: z.string().trim().max(300).optional() });
 
 async function unlock(body: unknown) {
@@ -96,6 +97,18 @@ Deno.serve(async (req) => {
       const { data, error } = await service().rpc("card_purchase", { p_token_hash: tokenHash, p_items: parsed.data.items, p_notes: parsed.data.notes || null });
       if (error) return json({ error: error.message.includes("Insufficient") ? "Insufficient card balance. Fund your card to continue." : "Purchase failed. Please refresh and try again." }, 400);
       return json(data, 201);
+    }
+    if (action === "change-pin") {
+      const parsed = ChangePinSchema.safeParse(body);
+      if (!parsed.success) return json({ error: "PINs must be 4–6 digits." }, 400);
+      const { db, memberId, tokenHash } = await memberFromSession(parsed.data.session);
+      const { data: member } = await db.from("card_members").select("pin_hash").eq("id", memberId).single();
+      if (!member || !(await bcrypt.compare(parsed.data.currentPin, member.pin_hash))) return json({ error: "Your current PIN is incorrect." }, 401);
+      if (parsed.data.currentPin === parsed.data.newPin) return json({ error: "Choose a PIN different from your current one." }, 400);
+      const { error } = await db.from("card_members").update({ pin_hash: await bcrypt.hash(parsed.data.newPin, 10) }).eq("id", memberId);
+      if (error) throw error;
+      await db.from("card_sessions").delete().eq("member_id", memberId).neq("token_hash", tokenHash);
+      return json({ success: true });
     }
     if (action === "counter-charge") {
       const parsed = CounterSchema.safeParse(body);

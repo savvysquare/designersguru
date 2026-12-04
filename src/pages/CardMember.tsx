@@ -112,6 +112,7 @@ export default function CardMember() {
                   </div>
                   {pendingTopups.length > 0 && <button onClick={() => setTab("history")} className="mx-auto mt-5 flex w-full max-w-xl items-center gap-3 rounded-2xl border border-primary/20 bg-pastel-orange p-4 text-left"><Loader2 className="h-5 w-5 text-primary" /><div><p className="text-sm font-bold">Top-up pending approval</p><p className="text-xs text-muted-foreground">{formatNaira(pendingTopups[0].amount)} · {pendingTopups[0].transfer_reference}</p></div></button>}
                   <div className="mx-auto mt-6 flex max-w-xl flex-col gap-3 sm:flex-row"><button onClick={downloadCard} className="btn-outline flex-1"><Download className="h-4 w-4" /> Download my card</button><button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/card/${member.card_code}`); toast.success("Card link copied"); }} className="btn-outline flex-1"><Copy className="h-4 w-4" /> Copy card link</button></div>
+                  <ChangePin session={session} />
                   <div className="mx-auto mt-6 flex max-w-xl gap-3 rounded-2xl bg-secondary p-4"><Smartphone className="h-5 w-5 shrink-0 text-primary" /><p className="text-xs font-medium leading-relaxed text-secondary-foreground"><strong>Save card to home screen:</strong> open your browser menu and choose “Add to Home Screen” for one-tap access.</p></div>
                 </div>}
 
@@ -161,4 +162,32 @@ function FundPanel({ session, settings, pending, onSubmitted }: { session: strin
 
 function HistoryPanel({ data, runningLedger }: { data: DashboardData; runningLedger: ReturnType<typeof ledgerWithRunningBalance> }) {
   return <div><h1 className="text-3xl font-extrabold tracking-tight">History</h1><p className="mt-2 text-sm text-muted-foreground">Every credit movement and service order, in one permanent ledger.</p><div className="mt-6 grid gap-6 xl:grid-cols-2"><section><h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold"><ReceiptText className="h-4 w-4 text-primary" /> Credit ledger</h2>{runningLedger.length === 0 ? <EmptyState icon={<History className="h-8 w-8" />} title="No activity yet" copy="Fund your card to see your first ledger entry." /> : <div className="overflow-hidden rounded-[24px] border border-border bg-card">{runningLedger.map((entry) => <div key={entry.id} className="flex items-start justify-between gap-3 border-b border-border p-4 last:border-0"><div><p className="text-sm font-bold capitalize">{entry.type}</p><p className="mt-1 text-xs text-muted-foreground">{entry.note || entry.reference || "Guru Card entry"}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(entry.created_at).toLocaleString()}</p><p className="mt-2 font-mono text-[10px] text-muted-foreground">Balance {formatNaira(entry.runningBalance)}</p></div><p className={`shrink-0 font-mono text-sm font-semibold ${entry.amount >= 0 ? "text-primary" : "text-foreground"}`}>{entry.amount >= 0 ? "+" : "−"}{formatNaira(Math.abs(entry.amount))}</p></div>)}</div>}</section><section><h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold"><ShoppingBag className="h-4 w-4 text-primary" /> Service orders</h2>{data.orders.length === 0 ? <EmptyState icon={<ShoppingBag className="h-8 w-8" />} title="No orders yet" copy="Your Guru Designers service orders will appear here." /> : <div className="space-y-3">{data.orders.map((order) => <div key={order.id} className="rounded-[20px] border border-border bg-card p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-bold">{order.product?.name || "Guru service"} × {order.quantity}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(order.created_at).toLocaleDateString()}</p></div><StatusPill value={order.status} /></div><div className="mt-3 flex items-center justify-between"><span className="font-mono text-sm font-semibold">{formatNaira(order.member_total)}</span><span className="text-xs font-semibold text-primary">Saved {formatNaira(order.discount_amount)}</span></div></div>)}</div>}</section></div>{data.topups.length > 0 && <section className="mt-8"><h2 className="mb-3 text-sm font-extrabold">Top-up requests</h2><div className="grid gap-3 sm:grid-cols-2">{data.topups.map((request) => <div key={request.id} className="flex items-center justify-between rounded-2xl border border-border bg-card p-4"><div><p className="font-mono font-semibold">{formatNaira(request.amount)}</p><p className="mt-1 text-xs text-muted-foreground">{request.transfer_reference}</p></div><StatusPill value={request.status} /></div>)}</div></section>}</div>;
+}
+
+function ChangePin({ session }: { session: string }) {
+  const [open, setOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [saving, setSaving] = useState(false);
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (newPin !== confirmPin) return toast.error("The new PINs don't match.");
+    setSaving(true);
+    try {
+      await memberAction("change-pin", { session, currentPin, newPin });
+      toast.success("PIN changed. Use your new PIN next time.");
+      setOpen(false); setCurrentPin(""); setNewPin(""); setConfirmPin("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not change PIN."); }
+    finally { setSaving(false); }
+  }
+  const pinInput = (label: string, value: string, set: (v: string) => void) => <label className="block text-xs font-bold">{label}<input required inputMode="numeric" type="password" pattern="\d{4,6}" maxLength={6} value={value} onChange={(e) => set(e.target.value.replace(/\D/g, ""))} className={`${inputClass} mt-2 text-center font-mono tracking-[0.4em]`} placeholder="••••" /></label>;
+  if (!open) return <button onClick={() => setOpen(true)} className="mx-auto mt-3 flex w-full max-w-xl items-center justify-center gap-2 rounded-full border border-border py-3 text-xs font-bold"><LockKeyhole className="h-4 w-4" /> Change PIN</button>;
+  return <form onSubmit={save} className="mx-auto mt-3 max-w-xl space-y-3 rounded-2xl border border-border bg-card p-5">
+    <div className="flex items-center justify-between"><p className="text-sm font-extrabold">Change PIN</p><button type="button" aria-label="Close" onClick={() => setOpen(false)}><X className="h-4 w-4" /></button></div>
+    {pinInput("Current PIN", currentPin, setCurrentPin)}
+    {pinInput("New PIN (4–6 digits)", newPin, setNewPin)}
+    {pinInput("Confirm new PIN", confirmPin, setConfirmPin)}
+    <LoadingButton loading={saving} type="submit" className="w-full">Save new PIN</LoadingButton>
+  </form>;
 }
