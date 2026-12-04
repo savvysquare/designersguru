@@ -102,6 +102,268 @@ export type Database = {
         }
         Relationships: []
       }
+      card_ledger: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          id: string
+          member_id: string
+          note: string | null
+          reference: string | null
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          member_id: string
+          note?: string | null
+          reference?: string | null
+          type: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          member_id?: string
+          note?: string | null
+          reference?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_ledger_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "card_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_members: {
+        Row: {
+          business_name: string
+          card_code: string | null
+          contact_name: string
+          created_at: string
+          email: string
+          failed_pin_attempts: number
+          id: string
+          phone: string
+          pin_hash: string
+          pin_locked_until: string | null
+          status: string
+          tier: string
+          total_topups: number
+        }
+        ComputedFields: never
+        Insert: {
+          business_name: string
+          card_code?: string | null
+          contact_name: string
+          created_at?: string
+          email: string
+          failed_pin_attempts?: number
+          id?: string
+          phone: string
+          pin_hash: string
+          pin_locked_until?: string | null
+          status?: string
+          tier?: string
+          total_topups?: number
+        }
+        Update: {
+          business_name?: string
+          card_code?: string | null
+          contact_name?: string
+          created_at?: string
+          email?: string
+          failed_pin_attempts?: number
+          id?: string
+          phone?: string
+          pin_hash?: string
+          pin_locked_until?: string | null
+          status?: string
+          tier?: string
+          total_topups?: number
+        }
+        Relationships: []
+      }
+      card_orders: {
+        Row: {
+          created_at: string
+          discount_amount: number
+          id: string
+          member_id: string
+          member_total: number
+          notes: string | null
+          product_id: string
+          quantity: number
+          regular_total: number
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          discount_amount: number
+          id?: string
+          member_id: string
+          member_total: number
+          notes?: string | null
+          product_id: string
+          quantity: number
+          regular_total: number
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          discount_amount?: number
+          id?: string
+          member_id?: string
+          member_total?: number
+          notes?: string | null
+          product_id?: string
+          quantity?: number
+          regular_total?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_orders_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "card_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_orders_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "card_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_products: {
+        Row: {
+          active: boolean
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          image_url: string | null
+          name: string
+          regular_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          category: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          image_url?: string | null
+          name: string
+          regular_price: number
+        }
+        Update: {
+          active?: boolean
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          image_url?: string | null
+          name?: string
+          regular_price?: number
+        }
+        Relationships: []
+      }
+      card_sessions: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          member_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          member_id: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          member_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_sessions_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "card_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_settings: {
+        Row: {
+          account_name: string
+          account_number: string
+          bank_name: string
+          bronze_bonus: number
+          bronze_discount: number
+          gold_bonus: number
+          gold_discount: number
+          gold_threshold: number
+          id: boolean
+          silver_bonus: number
+          silver_discount: number
+          silver_threshold: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name: string
+          account_number: string
+          bank_name: string
+          bronze_bonus?: number
+          bronze_discount?: number
+          gold_bonus?: number
+          gold_discount?: number
+          gold_threshold?: number
+          id?: boolean
+          silver_bonus?: number
+          silver_discount?: number
+          silver_threshold?: number
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string
+          account_number?: string
+          bank_name?: string
+          bronze_bonus?: number
+          bronze_discount?: number
+          gold_bonus?: number
+          gold_discount?: number
+          gold_threshold?: number
+          id?: boolean
+          silver_bonus?: number
+          silver_discount?: number
+          silver_threshold?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           content: string
@@ -354,6 +616,51 @@ export type Database = {
         }
         Relationships: []
       }
+      topup_requests: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          member_id: string
+          proof_url: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          transfer_reference: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          member_id: string
+          proof_url?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          transfer_reference: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          member_id?: string
+          proof_url?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          transfer_reference?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "topup_requests_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "card_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -378,6 +685,28 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      card_adjust_member: {
+        Args: {
+          p_admin_id: string
+          p_amount: number
+          p_member_id: string
+          p_note: string
+        }
+        Returns: number
+      }
+      card_approve_topup: {
+        Args: { p_admin_id: string; p_request_id: string }
+        Returns: Json
+      }
+      card_counter_charge: {
+        Args: { p_amount: number; p_note: string; p_token_hash: string }
+        Returns: number
+      }
+      card_purchase: {
+        Args: { p_items: Json; p_notes?: string; p_token_hash: string }
+        Returns: Json
+      }
+      card_session_member: { Args: { p_token_hash: string }; Returns: string }
       generate_invoice_number: {
         Args: Record<PropertyKey, never>
         Returns: string

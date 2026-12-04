@@ -1,0 +1,113 @@
+import { z } from "npm:zod@3.25.76";
+import bcrypt from "npm:bcryptjs@2.4.3";
+import { corsHeaders, json, memberFromSession, randomSessionToken, service, sha256 } from "../_shared/card.ts";
+
+const UnlockSchema = z.object({ code: z.string().trim().min(4).max(30), pin: z.string().regex(/^\d{4,6}$/) });
+const SessionSchema = z.object({ session: z.string().min(20).max(200) });
+const FundSchema = SessionSchema.extend({
+  amountKobo: z.number().int().min(10000).max(100000000000),
+  transferReference: z.string().trim().min(3).max(120),
+  proof: z.object({ name: z.string().max(160), type: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]), data: z.string().max(7000000) }).optional(),
+});
+const PurchaseSchema = SessionSchema.extend({
+  items: z.array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
+  notes: z.string().trim().max(1000).optional(),
+});
+const CounterSchema = SessionSchema.extend({ amountKobo: z.number().int().min(100).max(100000000000), note: z.string().trim().max(300).optional() });
+
+async function unlock(body: unknown) {
+  const parsed = UnlockSchema.safeParse(body);
+  if (!parsed.success) return json({ error: "Enter your card code and 4–6 digit PIN." }, 400);
+  const { code, pin } = parsed.data;
+  const db = service();
+  const { data: member } = await db.from("card_members").select("id, pin_hash, status, failed_pin_attempts, pin_locked_until").eq("card_code", code.toUpperCase()).maybeSingle();
+  if (!member) return json({ error: "Card code or PIN is incorrect." }, 401);
+  if (member.status !== "active") return json({ error: member.status === "frozen" ? "This card is frozen. Contact Guru Designers." : "This card is not active yet." }, 403);
+  if (member.pin_locked_until && new Date(member.pin_locked_until) > new Date()) {
+    return json({ error: "Too many incorrect attempts. Try again in 15 minutes.", lockedUntil: member.pin_locked_until }, 429);
+  }
+  const valid = await bcrypt.compare(pin, member.pin_hash);
+  if (!valid) {
+    const attempts = member.failed_pin_attempts + 1;
+    const locked = attempts >= 5;
+    await db.from("card_members").update({
+      failed_pin_attempts: locked ? 0 : attempts,
+      pin_locked_until: locked ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null,
+    }).eq("id", member.id);
+    return json({ error: locked ? "Too many incorrect attempts. Your card is locked for 15 minutes." : `Incorrect PIN. ${5 - attempts} attempts remaining.`, attemptsLeft: Math.max(0, 5 - attempts) }, locked ? 429 : 401);
+  }
+  await db.from("card_members").update({ failed_pin_attempts: 0, pin_locked_until: null }).eq("id", member.id);
+  const session = randomSessionToken();
+  const { error } = await db.from("card_sessions").insert({ member_id: member.id, token_hash: await sha256(session), expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString() });
+  if (error) throw error;
+  return json({ session, expiresIn: 7200 });
+}
+
+async function dashboard(body: unknown) {
+  const parsed = SessionSchema.safeParse(body);
+  if (!parsed.success) return json({ error: "A valid card session is required." }, 400);
+  const { db, memberId } = await memberFromSession(parsed.data.session);
+  const [member, ledger, orders, topups, settings, products] = await Promise.all([
+    db.from("card_members").select("id,business_name,contact_name,phone,email,card_code,tier,status,total_topups,created_at").eq("id", memberId).single(),
+    db.from("card_ledger").select("id,type,amount,reference,note,created_at").eq("member_id", memberId).order("created_at", { ascending: false }),
+    db.from("card_orders").select("id,quantity,regular_total,member_total,discount_amount,status,notes,created_at,product:card_products(name,category)").eq("member_id", memberId).order("created_at", { ascending: false }),
+    db.from("topup_requests").select("id,amount,transfer_reference,status,created_at,reviewed_at").eq("member_id", memberId).order("created_at", { ascending: false }),
+    db.from("card_settings").select("bank_name,account_name,account_number,bronze_discount,silver_discount,gold_discount,silver_threshold,gold_threshold").eq("id", true).single(),
+    db.from("card_products").select("id,name,description,category,regular_price,image_url,active").eq("active", true).order("created_at", { ascending: true }),
+    ]);
+  if (member.error) throw member.error;
+  const balance = (ledger.data || []).reduce((sum, row) => sum + Number(row.amount), 0);
+  return json({ member: member.data, balance, ledger: ledger.data || [], orders: orders.data || [], topups: topups.data || [], settings: settings.data, products: products.data || [] });
+}
+
+async function fund(body: unknown) {
+  const parsed = FundSchema.safeParse(body);
+  if (!parsed.success) return json({ error: "Enter a valid amount and transfer reference. Proof files must be below 5 MB." }, 400);
+  const input = parsed.data;
+  const { db, memberId } = await memberFromSession(input.session);
+  let proofPath: string | null = null;
+  if (input.proof) {
+    const bytes = Uint8Array.from(atob(input.proof.data), (char) => char.charCodeAt(0));
+    const extension = input.proof.type === "application/pdf" ? "pdf" : input.proof.type.split("/")[1];
+    proofPath = `${memberId}/${crypto.randomUUID()}.${extension}`;
+    const { error } = await db.storage.from("card-proofs").upload(proofPath, bytes, { contentType: input.proof.type });
+    if (error) throw new Error("The proof upload failed. Please try again.");
+  }
+  const { data, error } = await db.from("topup_requests").insert({ member_id: memberId, amount: input.amountKobo, transfer_reference: input.transferReference, proof_url: proofPath }).select("id,status").single();
+  if (error) {
+    if (proofPath) await db.storage.from("card-proofs").remove([proofPath]);
+    throw error;
+  }
+  return json({ request: data, message: "Top-up submitted. It will appear after approval." }, 201);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  try {
+    const { action, ...body } = await req.json();
+    if (action === "unlock") return await unlock(body);
+    if (action === "dashboard") return await dashboard(body);
+    if (action === "fund") return await fund(body);
+    if (action === "purchase") {
+      const parsed = PurchaseSchema.safeParse(body);
+      if (!parsed.success) return json({ error: "Your cart is invalid." }, 400);
+      const { tokenHash } = await memberFromSession(parsed.data.session);
+      const { data, error } = await service().rpc("card_purchase", { p_token_hash: tokenHash, p_items: parsed.data.items, p_notes: parsed.data.notes || null });
+      if (error) return json({ error: error.message.includes("Insufficient") ? "Insufficient card balance. Fund your card to continue." : "Purchase failed. Please refresh and try again." }, 400);
+      return json(data, 201);
+    }
+    if (action === "counter-charge") {
+      const parsed = CounterSchema.safeParse(body);
+      if (!parsed.success) return json({ error: "Enter a valid charge amount." }, 400);
+      const { tokenHash } = await memberFromSession(parsed.data.session);
+      const { data, error } = await service().rpc("card_counter_charge", { p_token_hash: tokenHash, p_amount: parsed.data.amountKobo, p_note: parsed.data.note || "Counter purchase" });
+      if (error) return json({ error: error.message }, 400);
+      return json({ balance: data });
+    }
+    return json({ error: "Unknown action" }, 400);
+  } catch (error) {
+    console.error("card-member", error instanceof Error ? error.message : "unknown");
+    return json({ error: error instanceof Error ? error.message : "Something went wrong. Please try again." }, 400);
+  }
+});

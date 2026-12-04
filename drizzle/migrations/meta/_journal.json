@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796384665793,
+      "tag": "0000_create_guru_card_system",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796384717005,
+      "tag": "0001_secure_card_proof_access",
+      "breakpoints": true
+    }
+  ]
+}
