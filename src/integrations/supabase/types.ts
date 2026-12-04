@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -43,6 +43,7 @@ export type Database = {
           updated_at: string
           wants_logo_design: boolean | null
         }
+        ComputedFields: never
         Insert: {
           additional_notes?: string | null
           admin_notes?: string | null
@@ -111,6 +112,7 @@ export type Database = {
           role: string
           session_token: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -150,6 +152,7 @@ export type Database = {
           session_token: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_id?: string | null
           created_at?: string
@@ -183,6 +186,7 @@ export type Database = {
           notes: string | null
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           company?: string | null
           created_at?: string
@@ -225,6 +229,7 @@ export type Database = {
           total_usd: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           chat_summary?: string | null
@@ -285,6 +290,7 @@ export type Database = {
           status: string
           transaction_reference: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_usd: number
           created_at?: string
@@ -327,6 +333,7 @@ export type Database = {
           is_active: boolean | null
           name: string
         }
+        ComputedFields: never
         Insert: {
           base_price_usd: number
           created_at?: string
@@ -353,6 +360,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -370,8 +378,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      generate_invoice_number: { Args: never; Returns: string }
-      is_admin: { Args: never; Returns: boolean }
+      generate_invoice_number: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "user"
