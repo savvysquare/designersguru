@@ -21,8 +21,13 @@ async function unlock(body: unknown) {
   if (!parsed.success) return json({ error: "Enter your card code and 4–6 digit PIN." }, 400);
   const { code, pin } = parsed.data;
   const db = service();
-  const { data: member } = await db.from("card_members").select("id, pin_hash, status, failed_pin_attempts, pin_locked_until").eq("card_code", code.toUpperCase()).maybeSingle();
-  if (!member) return json({ error: "Card code or PIN is incorrect." }, 401);
+  const cleanCode = code.toUpperCase().replace(/\s+/g, "");
+  const { data: member, error: lookupError } = await db.from("card_members").select("id, pin_hash, status, failed_pin_attempts, pin_locked_until").eq("card_code", cleanCode).maybeSingle();
+  if (lookupError) {
+    console.error("card-member unlock lookup", lookupError.message);
+    return json({ error: `We couldn't check this card right now (${lookupError.message}). Please try again.` }, 500);
+  }
+  if (!member) return json({ error: `No active card found with code ${cleanCode}. Check the code on your card.` }, 404);
   if (member.status !== "active") return json({ error: member.status === "frozen" ? "This card is frozen. Contact Guru Designers." : "This card is not active yet." }, 403);
   if (member.pin_locked_until && new Date(member.pin_locked_until) > new Date()) {
     return json({ error: "Too many incorrect attempts. Try again in 15 minutes.", lockedUntil: member.pin_locked_until }, 429);
