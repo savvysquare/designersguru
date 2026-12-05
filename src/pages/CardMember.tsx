@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownToLine, ArrowLeft, ArrowRight, CheckCircle2, Copy, Download, History, Landmark, Loader2, LockKeyhole, Minus, Plus, ReceiptText, ShieldCheck, ShoppingBag, Smartphone, Trash2, WalletCards, X } from "lucide-react";
 import { toast } from "sonner";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
-import { DigitalCard, PrintableCardFaces } from "@/components/card/DigitalCard";
+import { DigitalCard, PrintableCardFaces, downloadPrintFiles, type PrintFaceRefs } from "@/components/card/DigitalCard";
 import { formatNaira, ledgerWithRunningBalance, memberAction, memberPrice, type CardProduct, type DashboardData } from "@/lib/card";
 
 type Tab = "card" | "fund" | "shop" | "history";
@@ -26,7 +26,7 @@ export default function CardMember() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [orderNotes, setOrderNotes] = useState("");
   const cardRef = useRef<HTMLDivElement>(null);
-  const printRef = useRef<HTMLDivElement>(null);
+  const printRef = useRef<PrintFaceRefs>(null);
   const [pinOpen, setPinOpen] = useState(false);
 
   const refresh = useCallback(async (token = session) => {
@@ -68,12 +68,11 @@ export default function CardMember() {
   }
 
   async function downloadCard() {
-    if (!printRef.current) return;
-    const html2canvas = (await import("html2canvas")).default;
-    const canvas = await html2canvas(printRef.current, { scale: 2, useCORS: true, backgroundColor: "#f4f2ef" });
-    const link = document.createElement("a");
-    link.download = `${data?.member.business_name || "guru-card"}-card.png`;
-    link.href = canvas.toDataURL("image/png"); link.click();
+    try {
+      toast.message("Preparing print-ready files…");
+      await downloadPrintFiles(printRef.current, data?.member.business_name || "guru-card");
+      toast.success("Front and back saved. Send both files to any plastic card printer.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Download failed."); }
   }
 
   const cartItems = useMemo(() => Object.entries(cart).map(([productId, quantity]) => ({ product: data?.products.find((item) => item.id === productId), quantity })).filter((item): item is { product: CardProduct; quantity: number } => !!item.product && item.quantity > 0), [cart, data?.products]);
