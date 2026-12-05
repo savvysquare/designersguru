@@ -40,14 +40,19 @@ export default function CardLanding() {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader action={<a href="/" className="text-xs font-bold text-muted-foreground hover:text-primary">Main site <ArrowRight className="ml-1 inline h-3 w-3" /></a>} />
+      <CardHeader action={<a href="#open" className="rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">Open my card</a>} />
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-12 md:px-[60px] md:pb-28 md:pt-20 lg:grid-cols-[1.05fr_.95fr]">
           <div>
             <div className="tag-label mb-6 bg-pastel-orange text-primary"><Sparkles className="mr-1.5 h-3.5 w-3.5" /> Client membership credit</div>
             <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl text-[46px] font-black leading-[1.02] tracking-[-0.045em] text-foreground sm:text-6xl md:text-7xl">Fund once.<br /><span className="text-primary">Save on every project.</span></motion.h1>
             <p className="mt-6 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Turn your design budget into Guru Card credit. Get member prices, unlock bonus credit and keep your next brand, website or AI project ready to start.</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row"><a href="#apply" className="btn-primary">Apply for a Guru Card <ArrowRight className="h-4 w-4" /></a><a href="#tiers" className="btn-outline">See member benefits</a></div>
+            <form id="open" className="mt-8 max-w-md scroll-mt-28 rounded-[24px] border border-border bg-card p-4 shadow-sm" onSubmit={(e) => { e.preventDefault(); if (code.trim()) navigate(`/card/${encodeURIComponent(code.trim().toUpperCase())}`); }}>
+              <p className="mb-3 flex items-center gap-2 text-sm font-extrabold"><QrCode className="h-4 w-4 text-primary" /> Already a member? Open your card</p>
+              <div className="flex gap-2"><input aria-label="Card code" required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${inputClass} py-3 font-mono uppercase`} placeholder="GURU-XXXX-XXXX" /><button className="shrink-0 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground">Open</button></div>
+              <p className="mt-2 text-xs text-muted-foreground">Or just scan the QR on the back of your card.</p>
+            </form>
+            <div className="mt-4 flex flex-wrap gap-3"><a href="#apply" className="btn-outline">New here? Apply for a card <ArrowRight className="h-4 w-4" /></a><a href="#tiers" className="text-sm font-bold text-muted-foreground underline-offset-4 hover:underline self-center">See member benefits</a></div>
             <p className="mt-5 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> PIN-protected balance. Not a bank card.</p>
           </div>
           <motion.div initial={{ opacity: 0, rotate: -3, y: 20 }} animate={{ opacity: 1, rotate: -2, y: 0 }} className="mx-auto w-full max-w-lg lg:rotate-2">
@@ -85,9 +90,6 @@ export default function CardLanding() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-7xl px-5 py-16 md:px-[60px]">
-          <div className="mx-auto max-w-2xl rounded-[28px] border border-border bg-card p-6 text-center sm:p-8"><QrCode className="mx-auto h-8 w-8 text-primary" /><h2 className="mt-4 text-2xl font-extrabold">Already have a card?</h2><p className="mt-2 text-sm text-muted-foreground">Scan its QR code or enter your card code.</p><form className="mt-6 flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) navigate(`/card/${encodeURIComponent(code.trim().toUpperCase())}`); }}><input aria-label="Card code" required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${inputClass} font-mono uppercase`} placeholder="GURU-7KQ2-9XMA" /><button className="rounded-full bg-foreground px-6 py-3.5 text-sm font-bold text-background">Open card</button></form></div>
-        </section>
 
         <section className="mx-auto max-w-4xl px-5 pb-16 md:px-[60px]"><div className="rounded-[24px] bg-pastel-sand p-6 sm:p-8"><h2 className="text-xl font-extrabold">Guru Card terms</h2><ul className="mt-4 space-y-3 text-sm font-medium leading-relaxed text-foreground/70"><li>Credit remains valid for 12 months from your latest approved top-up.</li><li>Unused paid credit can be refunded on request, minus any member discounts already used. Bonus credit is not refundable.</li><li>Approved top-ups and bonuses are added to your ledger; corrections are recorded as new adjustments.</li></ul></div></section>
       </main>
