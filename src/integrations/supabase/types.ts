@@ -258,6 +258,7 @@ export type Database = {
       }
       boost_settings: {
         Row: {
+          card_transfer_bonus: number
           city_multiplier: number
           daily_task_cap: number
           id: boolean
@@ -268,6 +269,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          card_transfer_bonus?: number
           city_multiplier?: number
           daily_task_cap?: number
           id?: boolean
@@ -277,6 +279,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          card_transfer_bonus?: number
           city_multiplier?: number
           daily_task_cap?: number
           id?: boolean
@@ -1089,6 +1092,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      boost_move_to_card: {
+        Args: { p_amount: number; p_member_id: string; p_token_hash: string }
+        Returns: Json
+      }
       boost_process_withdrawal: {
         Args: {
           p_admin_id: string
@@ -1137,6 +1144,20 @@ export type Database = {
       }
       card_approve_topup: {
         Args: { p_admin_id: string; p_request_id: string }
+        Returns: Json
+      }
+      card_buy_boost: {
+        Args: {
+          p_city: string
+          p_notes?: string
+          p_platform: string
+          p_post_url: string
+          p_scope: string
+          p_state: string
+          p_targets: Json
+          p_title: string
+          p_token_hash: string
+        }
         Returns: Json
       }
       card_counter_charge: {
