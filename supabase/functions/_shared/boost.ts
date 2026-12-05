@@ -1,0 +1,31 @@
+import { service, sha256 } from "./card.ts";
+
+/** Normalises Nigerian phone numbers to 234XXXXXXXXXX so the same person can't register twice. */
+export function normalisePhone(raw: string) {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("0") && digits.length === 11) digits = `234${digits.slice(1)}`;
+  if (digits.length === 10 && !digits.startsWith("234")) digits = `234${digits}`;
+  return digits;
+}
+
+export async function promoterFromSession(token: string) {
+  const db = service();
+  const tokenHash = await sha256(token);
+  const { data, error } = await db.rpc("boost_session_promoter", { p_token_hash: tokenHash });
+  if (error || !data) throw new Error("Your session has expired. Sign in again.");
+  return { db, promoterId: data as string, tokenHash };
+}
+
+const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export type ProofUpload = { name: string; type: string; data: string };
+
+export async function uploadProof(promoterId: string, proof: ProofUpload | undefined) {
+  if (!proof) return null;
+  if (!PROOF_TYPES.includes(proof.type as typeof PROOF_TYPES[number])) throw new Error("Screenshots must be JPG, PNG or WEBP.");
+  if (proof.data.length > 7_000_000) throw new Error("Screenshot must be below 5 MB.");
+  const bytes = Uint8Array.from(atob(proof.data), (c) => c.charCodeAt(0));
+  const path = `${promoterId}/${crypto.randomUUID()}.${proof.type.split("/")[1]}`;
+  const { error } = await service().storage.from("boost-proofs").upload(path, bytes, { contentType: proof.type });
+  if (error) throw new Error("Screenshot upload failed. Please try again.");
+  return path;
+}

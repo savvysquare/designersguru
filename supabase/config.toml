@@ -20,3 +20,12 @@ verify_jwt = false
 
 [functions.card-paystack-webhook]
 verify_jwt = false
+
+[functions.boost-promoter]
+verify_jwt = false
+
+[functions.boost-admin]
+verify_jwt = false
+
+[functions.boost-public]
+verify_jwt = false

@@ -12,6 +12,10 @@ import Briefs from "./pages/Briefs";
 import CardLanding from "./pages/CardLanding";
 import CardMember from "./pages/CardMember";
 import CardAdmin from "./pages/CardAdmin";
+import Boost from "./pages/Boost";
+import BoostAdmin from "./pages/BoostAdmin";
+import BoostReport from "./pages/BoostReport";
+import Earn from "./pages/Earn";
 
 const queryClient = new QueryClient();
 
@@ -30,6 +34,10 @@ const App = () => (
           <Route path="/card" element={<CardLanding />} />
           <Route path="/card/admin" element={<CardAdmin />} />
           <Route path="/card/:code" element={<CardMember />} />
+          <Route path="/boost" element={<Boost />} />
+          <Route path="/boost/admin" element={<BoostAdmin />} />
+          <Route path="/boost/report/:id" element={<BoostReport />} />
+          <Route path="/earn" element={<Earn />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

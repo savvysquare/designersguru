@@ -3,11 +3,11 @@ import { Loader2 } from "lucide-react";
 
 export const inputClass = "w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10";
 
-export function CardHeader({ eyebrow = "Guru Card", action }: { eyebrow?: string; action?: ReactNode }) {
+export function CardHeader({ eyebrow = "Guru Card", action, home = "/card" }: { eyebrow?: string; action?: ReactNode; home?: string }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-[60px]">
-        <a href="/card" className="font-display text-lg font-extrabold tracking-tight text-foreground">
+        <a href={home} className="font-display text-lg font-extrabold tracking-tight text-foreground">
           Guru<span className="text-primary"> Designers</span>
           <span className="ml-2 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</span>
         </a>

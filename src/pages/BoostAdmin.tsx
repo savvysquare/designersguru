@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { toast } from "sonner";
+import { Check, Copy, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
+import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
+import {
+  ACTION_LABEL, PLATFORM_LABEL, boostAdminAction, naira,
+  type BoostAction, type BoostSettings, type Campaign, type Platform, type PricingRow, type Promoter, type Submission, type Withdrawal,
+} from "@/lib/boost";
+
+const db = supabase as unknown as SupabaseClient;
+const err = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+type Tab = "campaigns" | "review" | "payouts" | "promoters" | "pricing";
+type Data = {
+  campaigns: Campaign[]; submissions: (Submission & { promoter: Pick<Promoter, "full_name" | "phone" | "city" | "state"> | null; campaign: Pick<Campaign, "title" | "platform" | "post_url"> | null })[];
+  promoters: Promoter[]; withdrawals: (Withdrawal & { promoter: Pick<Promoter, "full_name" | "phone"> | null })[];
+  pricing: PricingRow[]; settings: BoostSettings & { id: boolean }; members: { id: string; business_name: string; card_code: string | null }[];
+};
+
+export default function BoostAdmin() {
+  const [authLoading, setAuthLoading] = useState(true);
+  const [signedIn, setSignedIn] = useState(false);
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<Tab>("campaigns");
+  const [data, setData] = useState<Data | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const { data: l } = supabase.auth.onAuthStateChange((_e, s) => { setSignedIn(!!s); setAuthLoading(false); });
+    supabase.auth.getSession().then(({ data: { session } }) => { setSignedIn(!!session); setAuthLoading(false); });
+    return () => l.subscription.unsubscribe();
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const r = await Promise.all([
+      db.from("boost_campaigns").select("*").order("created_at", { ascending: false }),
+      db.from("boost_submissions").select("*,promoter:boost_promoters(full_name,phone,city,state),campaign:boost_campaigns(title,platform,post_url)").order("created_at", { ascending: false }).limit(1000),
+      db.from("boost_promoters").select("id,full_name,phone,email,state,city,facebook,instagram,tiktok,x_handle,bank_name,account_number,account_name,status,created_at").order("created_at", { ascending: false }),
+      db.from("boost_withdrawals").select("*,promoter:boost_promoters(full_name,phone)").order("created_at", { ascending: false }).limit(500),
+      db.from("boost_pricing").select("*").order("sort"),
+      db.from("boost_settings").select("*").eq("id", true).maybeSingle(),
+      db.from("card_members").select("id,business_name,card_code").eq("status", "active").order("business_name"),
+    ]);
+    const bad = r.find((x) => x.error);
+    if (bad?.error) toast.error(bad.error.message);
+    else setData({ campaigns: r[0].data, submissions: r[1].data, promoters: r[2].data, withdrawals: r[3].data, pricing: r[4].data, settings: r[5].data, members: r[6].data } as Data);
+    setLoading(false);
+  }, []);
+  useEffect(() => { if (signedIn) load(); }, [signedIn, load]);
+
+  async function login(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) toast.error(error.message);
+    setBusy(false);
+  }
+
+  if (authLoading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+  if (!signedIn) return (
+    <div className="min-h-screen bg-background"><CardHeader home="/boost" eyebrow="Boost admin" />
+      <form onSubmit={login} className="mx-auto mt-16 max-w-sm space-y-3 rounded-[26px] border border-border bg-card p-6"><h1 className="text-2xl font-extrabold">Boost admin</h1>
+        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} placeholder="Admin email" />
+        <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} placeholder="Password" />
+        <LoadingButton loading={busy} type="submit" className="w-full">Sign in</LoadingButton></form></div>
+  );
+
+  const pendingSubs = data?.submissions.filter((s) => s.status === "pending").length || 0;
+  const pendingPay = data?.withdrawals.filter((w) => w.status === "pending").length || 0;
+  const tabs: { id: Tab; label: string; icon: typeof Users; n?: number }[] = [
+    { id: "campaigns", label: "Campaigns", icon: Megaphone }, { id: "review", label: "Review", icon: ListChecks, n: pendingSubs },
+    { id: "payouts", label: "Payouts", icon: Wallet, n: pendingPay }, { id: "promoters", label: "Promoters", icon: Users }, { id: "pricing", label: "Pricing", icon: Settings },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background pb-16">
+      <CardHeader home="/boost" eyebrow="Boost admin" action={<div className="flex gap-2"><button aria-label="Refresh" onClick={load} className="rounded-full border border-border bg-card p-2"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></button><button aria-label="Sign out" onClick={() => supabase.auth.signOut()} className="rounded-full border border-border bg-card p-2"><LogOut className="h-4 w-4" /></button></div>} />
+      <div className="mx-auto max-w-6xl px-5 py-6 md:px-[60px]">
+        <nav className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">{tabs.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}><t.icon className="h-4 w-4" />{t.label}{!!t.n && <span className="rounded-full bg-foreground px-1.5 font-mono text-[10px] text-background">{t.n}</span>}</button>)}</nav>
+        {!data ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : <>
+          {tab === "campaigns" && <Campaigns data={data} reload={load} />}
+          {tab === "review" && <Review data={data} reload={load} />}
+          {tab === "payouts" && <Payouts data={data} reload={load} />}
+          {tab === "promoters" && <Promoters data={data} reload={load} />}
+          {tab === "pricing" && <Pricing data={data} reload={load} />}
+        </>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Campaigns ---------- */
+function Campaigns({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const [creating, setCreating] = useState(false);
+  const stats = useMemo(() => {
+    const m: Record<string, { approved: number; pending: number; paid: number }> = {};
+    for (const s of data.submissions) {
+      const k = s.campaign_id; m[k] ||= { approved: 0, pending: 0, paid: 0 };
+      if (s.status === "approved") { m[k].approved++; m[k].paid += Number(s.payout); } else if (s.status === "pending") m[k].pending++;
+    }
+    return m;
+  }, [data.submissions]);
+  const revenue = data.campaigns.filter((c) => c.payment_status !== "unpaid").reduce((s, c) => s + Number(c.client_total), 0);
+  const owed = data.submissions.filter((s) => s.status === "approved").reduce((s, x) => s + Number(x.payout), 0);
+
+  async function update(c: Campaign, changes: Partial<Campaign>) {
+    const { error } = await db.from("boost_campaigns").update(changes).eq("id", c.id);
+    if (error) toast.error(error.message); else { toast.success("Updated"); reload(); }
+  }
+  async function chargeCard(c: Campaign) {
+    if (!window.confirm(`Charge ${naira(c.client_total)} to the client's Guru Card?`)) return;
+    try { await boostAdminAction("charge-card", { campaignId: c.id }); toast.success("Paid from Guru Card"); reload(); } catch (e) { toast.error(err(e)); }
+  }
+  const reportUrl = (c: Campaign) => `${window.location.origin}/boost/report/${c.id}`;
+
+  return <div>
+    <div className="mb-5 grid grid-cols-3 gap-3">{[{ l: "Paid campaigns", v: naira(revenue) }, { l: "Earned by promoters", v: naira(owed) }, { l: "Guru gross margin", v: naira(Math.max(0, revenue - owed)) }].map((s) => <div key={s.l} className="rounded-[20px] border border-border bg-card p-4"><p className="font-mono text-lg font-semibold sm:text-xl">{s.v}</p><p className="text-xs text-muted-foreground">{s.l}</p></div>)}</div>
+    {!creating ? <button onClick={() => setCreating(true)} className="mb-5 flex w-full items-center justify-center gap-2 rounded-[22px] border border-dashed border-border bg-card py-5 text-sm font-bold"><Plus className="h-4 w-4 text-primary" /> New campaign</button> : <NewCampaign data={data} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
+    {data.campaigns.length === 0 ? <EmptyState icon={<Megaphone className="h-8 w-8" />} title="No campaigns yet" copy="Create one for a client — it goes live to promoters when you activate it." /> :
+      <div className="grid gap-3 md:grid-cols-2">{data.campaigns.map((c) => {
+        const st = stats[c.id] || { approved: 0, pending: 0, paid: 0 };
+        const target = Object.values(c.actions).reduce((s, a) => s + (a?.target || 0), 0);
+        return <div key={c.id} className="rounded-[22px] border border-border bg-card p-5">
+          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{c.client_name} · {PLATFORM_LABEL[c.platform]}</p><p className="mt-1 truncate font-extrabold">{c.title}</p></div><StatusPill value={c.status} /></div>
+          <p className="mt-1 text-xs text-muted-foreground">{c.scope === "general" ? "All Nigeria" : c.scope === "state" ? c.target_state : `${c.target_city}, ${c.target_state}`} · {Object.entries(c.actions).map(([a, v]) => `${v!.target} ${ACTION_LABEL[a as BoostAction].toLowerCase()}s`).join(", ")}</p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-primary" style={{ width: `${target ? (st.approved / target) * 100 : 0}%` }} /></div>
+          <p className="mt-1.5 text-xs text-muted-foreground">{st.approved}/{target} approved · {st.pending} to review · promoters earned {naira(st.paid)}</p>
+          <p className="mt-2 font-mono text-sm font-semibold">{naira(c.client_total)} <span className="font-sans text-xs font-normal text-muted-foreground">· {c.payment_status === "unpaid" ? "unpaid" : c.payment_status === "card" ? "paid by Guru Card" : "paid"}</span></p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+            {c.status !== "active" && c.status !== "completed" && <button onClick={() => c.payment_status === "unpaid" && !window.confirm("This campaign is unpaid. Activate anyway?") ? null : update(c, { status: "active" })} className="rounded-full bg-primary px-3 py-1.5 text-primary-foreground">Activate</button>}
+            {c.status === "active" && <button onClick={() => update(c, { status: "paused" })} className="rounded-full border border-border px-3 py-1.5">Pause</button>}
+            {c.status !== "completed" && <button onClick={() => update(c, { status: "completed" })} className="rounded-full border border-border px-3 py-1.5">Complete</button>}
+            {c.payment_status === "unpaid" && <button onClick={() => update(c, { payment_status: "paid" })} className="rounded-full border border-border px-3 py-1.5">Mark paid</button>}
+            {c.payment_status === "unpaid" && c.client_member_id && <button onClick={() => chargeCard(c)} className="rounded-full border border-border px-3 py-1.5">Charge Guru Card</button>}
+            <button onClick={() => { navigator.clipboard.writeText(reportUrl(c)); toast.success("Client report link copied"); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Copy className="h-3 w-3" /> Report link</button>
+            <a href={c.post_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><ExternalLink className="h-3 w-3" /> Post</a>
+          </div>
+        </div>;
+      })}</div>}
+  </div>;
+}
+
+function NewCampaign({ data, onClose, onSaved }: { data: Data; onClose: () => void; onSaved: () => void }) {
+  const [calc, setCalc] = useState<CalculatorValue | null>(null);
+  const [f, setF] = useState({ client_name: "", client_phone: "", client_member_id: "", title: "", platform: "instagram" as Platform, post_url: "", instructions: "", comments: "", ends_at: "" });
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!calc || calc.quote.total === 0) return toast.error("Add at least one action.");
+    if (calc.scope === "city" && !calc.city.trim()) return toast.error("Enter the target city.");
+    const comments = f.comments.split("\n").map((c) => c.trim()).filter(Boolean);
+    if (calc.quote.actions.comment && comments.length < 3) return toast.error("Add at least 3 comment ideas (one per line) so comments aren't identical.");
+    setSaving(true);
+    const { error } = await db.from("boost_campaigns").insert({
+      client_name: f.client_name, client_phone: f.client_phone || null, client_member_id: f.client_member_id || null,
+      title: f.title, platform: f.platform, post_url: f.post_url, instructions: f.instructions || null, suggested_comments: comments,
+      scope: calc.scope, target_state: calc.scope === "general" ? null : calc.state, target_city: calc.scope === "city" ? calc.city.trim() : null,
+      actions: calc.quote.actions, multiplier: calc.quote.multiplier, management_fee: calc.quote.managementFee, client_total: calc.quote.total,
+      ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null,
+    });
+    setSaving(false);
+    if (error) toast.error(error.message); else { toast.success("Campaign saved as draft"); onSaved(); }
+  }
+  return <form onSubmit={save} className="mb-6 grid gap-5 rounded-[24px] border border-primary/30 bg-card p-5 lg:grid-cols-2">
+    <div className="space-y-3">
+      <div className="flex items-center justify-between"><p className="text-lg font-extrabold">New campaign</p><button type="button" onClick={onClose} aria-label="Close"><X className="h-5 w-5" /></button></div>
+      <div className="grid grid-cols-2 gap-2"><input required value={f.client_name} onChange={set("client_name")} className={inputClass} placeholder="Client name" /><input value={f.client_phone} onChange={set("client_phone")} className={inputClass} placeholder="Client phone" /></div>
+      <select value={f.client_member_id} onChange={set("client_member_id")} className={inputClass}><option value="">Not a Guru Card member</option>{data.members.map((m) => <option key={m.id} value={m.id}>{m.business_name} ({m.card_code})</option>)}</select>
+      <input required value={f.title} onChange={set("title")} className={inputClass} placeholder="Task title promoters see, e.g. 'Mama Put Osogbo new menu'" />
+      <div className="grid grid-cols-[130px_1fr] gap-2"><select value={f.platform} onChange={set("platform")} className={inputClass}>{Object.entries(PLATFORM_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><input required type="url" value={f.post_url} onChange={set("post_url")} className={inputClass} placeholder="Post link" /></div>
+      <textarea value={f.instructions} onChange={set("instructions")} rows={2} className={inputClass} placeholder="Instructions (optional), e.g. 'Tag a friend who loves amala'" />
+      <textarea value={f.comments} onChange={set("comments")} rows={5} className={inputClass} placeholder={"Comment ideas — one per line (add several)\nThis looks delicious 😍\nWhere are you located in Osogbo?\nPrices are fair, I'll check it out"} />
+      <label className="block text-xs font-bold">End date (optional)<input type="datetime-local" value={f.ends_at} onChange={set("ends_at")} className={`${inputClass} mt-1`} /></label>
+      <LoadingButton loading={saving} type="submit" className="w-full">Save as draft</LoadingButton>
+    </div>
+    <BoostCalculator onChange={setCalc} showSplit />
+  </form>;
+}
+
+/* ---------- Review submissions ---------- */
+function Review({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const pending = data.submissions.filter((s) => s.status === "pending");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  async function review(ids: string[], approve: boolean) {
+    let note: string | undefined;
+    if (!approve) { note = window.prompt("Reason for rejecting (the promoter sees this):", "Screenshot doesn't show the action") || undefined; if (note === undefined) return; }
+    setBusy(true);
+    try { const r = await boostAdminAction<{ done: number }>("review", { ids, approve, note }); toast.success(`${r.done} ${approve ? "approved" : "rejected"}`); setSelected(new Set()); await reload(); }
+    catch (e) { toast.error(err(e)); } finally { setBusy(false); }
+  }
+  async function proof(id: string) { try { const { url } = await boostAdminAction<{ url: string }>("proof-url", { id }); window.open(url, "_blank", "noopener"); } catch (e) { toast.error(err(e)); } }
+  if (!pending.length) return <EmptyState icon={<ListChecks className="h-8 w-8" />} title="All caught up" copy="Promoter submissions waiting for checks appear here." />;
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  return <div>
+    <div className="sticky top-[68px] z-20 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card/95 p-3 backdrop-blur">
+      <button onClick={() => setSelected(selected.size === pending.length ? new Set() : new Set(pending.map((p) => p.id)))} className="rounded-full border border-border px-3 py-1.5 text-xs font-bold">{selected.size === pending.length ? "Clear" : "Select all"}</button>
+      <span className="text-xs text-muted-foreground">{selected.size} selected</span>
+      <div className="ml-auto flex gap-2"><button disabled={!selected.size || busy} onClick={() => review([...selected], false)} className="rounded-full border border-border px-3 py-1.5 text-xs font-bold disabled:opacity-40">Reject</button><button disabled={!selected.size || busy} onClick={() => review([...selected], true)} className="rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40">Approve & pay</button></div>
+    </div>
+    <p className="mb-3 text-xs text-muted-foreground">Open each screenshot before approving. Approval credits the promoter's wallet immediately.</p>
+    <div className="space-y-2">{pending.map((s) => <div key={s.id} className={`flex items-start gap-3 rounded-2xl border bg-card p-4 ${selected.has(s.id) ? "border-primary" : "border-border"}`}>
+      <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" aria-label="Select" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">{ACTION_LABEL[s.action]} · {s.campaign?.title}</p>
+        <p className="text-xs text-muted-foreground">{s.promoter?.full_name} ({s.promoter?.city}, {s.promoter?.state}) · @{s.handle_used.replace(/^@/, "")} · {naira(s.payout)}</p>
+        {s.comment_text && <p className="mt-1.5 rounded-lg bg-secondary p-2 text-xs">"{s.comment_text}"</p>}
+        <div className="mt-2 flex gap-2 text-xs font-bold"><button onClick={() => proof(s.id)} className="flex items-center gap-1 text-primary"><ImageIcon className="h-3.5 w-3.5" /> Screenshot</button>{s.campaign?.post_url && <a href={s.campaign.post_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-muted-foreground"><ExternalLink className="h-3.5 w-3.5" /> Post</a>}</div>
+      </div>
+      <div className="flex shrink-0 flex-col gap-1.5"><button disabled={busy} onClick={() => review([s.id], true)} aria-label="Approve" className="rounded-full bg-primary p-2 text-primary-foreground"><Check className="h-4 w-4" /></button><button disabled={busy} onClick={() => review([s.id], false)} aria-label="Reject" className="rounded-full border border-border p-2"><X className="h-4 w-4" /></button></div>
+    </div>)}</div>
+  </div>;
+}
+
+/* ---------- Payouts ---------- */
+function Payouts({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const pending = data.withdrawals.filter((w) => w.status === "pending");
+  async function act(w: Data["withdrawals"][number], paid: boolean) {
+    let reference: string | undefined;
+    if (paid) { const r = window.prompt(`Send ${naira(w.amount - w.fee)} to ${w.account_name} · ${w.bank_name} · ${w.account_number}.\n\nThen enter the transfer reference:`); if (r === null) return; reference = r; }
+    else if (!window.confirm("Reject and return the money to their wallet?")) return;
+    try { await boostAdminAction("process-withdrawal", { id: w.id, paid, reference }); toast.success(paid ? "Marked as paid" : "Returned to wallet"); reload(); } catch (e) { toast.error(err(e)); }
+  }
+  const total = pending.reduce((s, w) => s + w.amount - w.fee, 0);
+  return <div>
+    <div className="mb-4 rounded-2xl bg-secondary p-4 text-sm">To send now: <span className="font-mono font-semibold">{naira(total)}</span> across {pending.length} withdrawal{pending.length === 1 ? "" : "s"}. Amounts shown are after the transfer fee.</div>
+    {!pending.length ? <EmptyState icon={<Wallet className="h-8 w-8" />} title="No withdrawals waiting" copy="Promoter withdrawal requests appear here." /> :
+      <div className="space-y-2">{pending.map((w) => <div key={w.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+        <div className="min-w-0"><p className="font-mono text-lg font-semibold">{naira(w.amount - w.fee)}</p><p className="text-sm font-bold">{w.account_name}</p><p className="font-mono text-xs text-muted-foreground">{w.bank_name} · {w.account_number}</p><p className="text-xs text-muted-foreground">{w.promoter?.full_name} · {w.promoter?.phone} · {new Date(w.created_at).toLocaleString()}</p></div>
+        <div className="flex shrink-0 flex-col gap-1.5"><button onClick={() => { navigator.clipboard.writeText(w.account_number); toast.success("Account number copied"); }} className="rounded-full border border-border px-3 py-1.5 text-xs font-bold">Copy acct</button><button onClick={() => act(w, true)} className="rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground">Mark paid</button><button onClick={() => act(w, false)} className="rounded-full border border-border px-3 py-1.5 text-xs font-bold">Reject</button></div>
+      </div>)}</div>}
+    <p className="mt-4 rounded-2xl border border-dashed border-border p-4 text-xs text-muted-foreground"><strong className="text-foreground">Next step:</strong> connect Paystack Transfers so approved withdrawals are paid automatically within minutes.</p>
+  </div>;
+}
+
+/* ---------- Promoters ---------- */
+function Promoters({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const [q, setQ] = useState("");
+  const counts = useMemo(() => { const m: Record<string, { ok: number; bad: number }> = {}; for (const s of data.submissions) { m[s.promoter_id] ||= { ok: 0, bad: 0 }; if (s.status === "approved") m[s.promoter_id].ok++; if (s.status === "rejected") m[s.promoter_id].bad++; } return m; }, [data.submissions]);
+  const byState = useMemo(() => { const m: Record<string, number> = {}; for (const p of data.promoters) m[p.state] = (m[p.state] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]); }, [data.promoters]);
+  async function toggle(p: Promoter) {
+    const { error } = await db.from("boost_promoters").update({ status: p.status === "active" ? "suspended" : "active" }).eq("id", p.id);
+    if (error) toast.error(error.message); else { toast.success("Updated"); reload(); }
+  }
+  const list = data.promoters.filter((p) => !q || [p.full_name, p.phone, p.city, p.state, p.instagram, p.tiktok].some((v) => v?.toLowerCase().includes(q.toLowerCase())));
+  return <div>
+    <div className="mb-4 flex flex-wrap gap-2">{byState.slice(0, 8).map(([s, n]) => <span key={s} className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{s}: {n}</span>)}<span className="rounded-full bg-foreground px-3 py-1 text-xs font-bold text-background">Total: {data.promoters.length}</span></div>
+    <input value={q} onChange={(e) => setQ(e.target.value)} className={`${inputClass} mb-3`} placeholder="Search name, phone, city, handle…" />
+    <div className="overflow-hidden rounded-[22px] border border-border bg-card">{list.map((p) => { const c = counts[p.id] || { ok: 0, bad: 0 }; return <div key={p.id} className="flex items-center justify-between gap-3 border-b border-border p-4 last:border-0">
+      <div className="min-w-0"><p className="font-bold">{p.full_name} {p.status === "suspended" && <StatusPill value="suspended" />}</p><p className="text-xs text-muted-foreground">{p.phone} · {p.city}, {p.state}</p><p className="truncate text-xs text-muted-foreground">{[p.instagram && `IG ${p.instagram}`, p.tiktok && `TT ${p.tiktok}`, p.facebook && `FB ${p.facebook}`, p.x_handle && `X ${p.x_handle}`].filter(Boolean).join(" · ")}</p><p className="text-xs"><span className="text-primary">{c.ok} approved</span>{c.bad ? <span className="text-destructive"> · {c.bad} rejected</span> : null}</p></div>
+      <button onClick={() => toggle(p)} className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs font-bold">{p.status === "active" ? "Suspend" : "Restore"}</button>
+    </div>; })}{!list.length && <p className="p-4 text-sm text-muted-foreground">No promoters yet. Share /earn.</p>}</div>
+  </div>;
+}
+
+/* ---------- Pricing ---------- */
+function Pricing({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const [rows, setRows] = useState(data.pricing.map((p) => ({ ...p, client: String(p.client_price / 100), pay: String(p.promoter_pay / 100) })));
+  const [s, setS] = useState({ state_multiplier: String(data.settings.state_multiplier), city_multiplier: String(data.settings.city_multiplier), management_fee: String(data.settings.management_fee / 100), transfer_fee: String(data.settings.transfer_fee / 100), daily_task_cap: String(data.settings.daily_task_cap) });
+  const [saving, setSaving] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setSaving(true);
+    for (const r of rows) {
+      const client = Math.round(Number(r.client) * 100), pay = Math.round(Number(r.pay) * 100);
+      if (pay > client) { toast.error(`${r.label}: promoter pay can't exceed the client price.`); setSaving(false); return; }
+      const { error } = await db.from("boost_pricing").update({ client_price: client, promoter_pay: pay, active: r.active }).eq("action", r.action);
+      if (error) { toast.error(error.message); setSaving(false); return; }
+    }
+    const { error } = await db.from("boost_settings").update({ state_multiplier: Number(s.state_multiplier), city_multiplier: Number(s.city_multiplier), management_fee: Math.round(Number(s.management_fee) * 100), transfer_fee: Math.round(Number(s.transfer_fee) * 100), daily_task_cap: Number(s.daily_task_cap) }).eq("id", true);
+    setSaving(false);
+    if (error) toast.error(error.message); else { toast.success("Pricing saved. Existing campaigns keep their original prices."); reload(); }
+  }
+  return <form onSubmit={save} className="max-w-3xl space-y-5">
+    <div className="overflow-hidden rounded-[22px] border border-border bg-card">
+      <div className="grid grid-cols-[1fr_100px_100px_70px] gap-2 border-b border-border bg-secondary/60 p-3 text-xs font-bold"><span>Action</span><span>Client pays ₦</span><span>Promoter ₦</span><span>Guru %</span></div>
+      {rows.map((r, i) => { const c = Number(r.client), p = Number(r.pay); return <div key={r.action} className="grid grid-cols-[1fr_100px_100px_70px] items-center gap-2 border-b border-border p-3 last:border-0">
+        <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={r.active} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, active: e.target.checked } : x))} />{r.label}</label>
+        <input type="number" min="0" step="1" value={r.client} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, client: e.target.value } : x))} className="rounded-xl border border-border bg-background px-2 py-2 font-mono text-sm" />
+        <input type="number" min="0" step="1" value={r.pay} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, pay: e.target.value } : x))} className="rounded-xl border border-border bg-background px-2 py-2 font-mono text-sm" />
+        <span className="font-mono text-sm">{c ? Math.round(((c - p) / c) * 100) : 0}%</span>
+      </div>; })}
+    </div>
+    <div className="grid gap-3 rounded-[22px] border border-border bg-card p-5 sm:grid-cols-2">
+      {([["state_multiplier", "State targeting ×"], ["city_multiplier", "City targeting ×"], ["management_fee", "Setup fee per campaign ₦"], ["transfer_fee", "Withdrawal transfer fee ₦"], ["daily_task_cap", "Max tasks per promoter / 24h"]] as const).map(([k, l]) =>
+        <label key={k} className="text-xs font-bold">{l}<input required type="number" step="any" min="0" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} className={`${inputClass} mt-1 font-mono`} /></label>)}
+    </div>
+    <p className="text-xs text-muted-foreground">Multipliers raise both the client price and the promoter's pay, so narrow targeting stays attractive to promoters. Set the transfer fee to what your bank or Paystack charges per payout.</p>
+    <LoadingButton loading={saving} type="submit">Save pricing</LoadingButton>
+  </form>;
+}
