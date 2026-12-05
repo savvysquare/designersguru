@@ -33,9 +33,9 @@ export type Withdrawal = {
 
 export type LedgerRow = { id: string; type: string; amount: number; reference: string | null; note: string | null; created_at: string };
 
-export type TaskSlot = { action: BoostAction; pay: number; remaining: number; done: boolean; status?: Submission["status"] };
+export type TaskSlot = { action: BoostAction; pay: number; remaining: number; reservedLeft?: number; done: boolean; status?: Submission["status"] };
 export type Task = {
-  id: string; title: string; platform: Platform; post_url: string; instructions: string | null; suggested_comments: string[];
+  id: string; priority?: boolean; title: string; platform: Platform; post_url: string; instructions: string | null; suggested_comments: string[];
   scope: Scope; target_state: string | null; target_city: string | null; ends_at: string | null; slots: TaskSlot[];
 };
 
@@ -43,6 +43,7 @@ export type PromoterDashboard = {
   promoter: Promoter; balance: number; pending: number; lifetime: number; tasks: Task[];
   submissions: (Submission & { campaign_title: string })[]; ledger: LedgerRow[]; withdrawals: Withdrawal[]; settings: BoostSettings;
   card: { id: string; card_code: string | null; tier: string; status: string } | null;
+  standing?: { regular: boolean; approved30: number; needed: number };
 };
 
 export const ACTIONS: BoostAction[] = ["like", "follow", "comment", "share"];

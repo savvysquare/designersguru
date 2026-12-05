@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, BadgeCheck, MapPin, MessageCircle, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, Crown, MapPin, MessageCircle, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
 import { CardHeader, headerButton, inputClass } from "@/components/card/CardUI";
 import { CurrencySwitcher } from "@/components/LocaleControls";
 import { money, useCurrency } from "@/lib/locale";
@@ -45,12 +45,18 @@ export default function Boost() {
             <h1 className="text-[40px] font-black leading-[1.03] tracking-[-0.04em] sm:text-6xl">Your post deserves<br /><span className="text-primary">a crowd.</span><br />We bring real people.</h1>
             <p className="mt-5 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Stop posting to silence. Send us one link and real Nigerians — in your city if you want — like, follow, comment and share it. From <strong className="text-foreground">{money(2000)} per real like</strong>. No bots, no setup fee, and every single action checked before it counts.</p>
             <div className="mt-6 flex flex-wrap gap-2 text-xs font-bold">{["✓ Real, verified people", "✓ No setup fee", "✓ Target your own town", "✓ Live progress link", "✓ Unfilled actions refunded as credit"].map((t) => <span key={t} className="rounded-full bg-secondary px-3 py-1.5">{t}</span>)}</div>
-            <div className="mt-8 grid gap-3 sm:grid-cols-2">
+            <div className="mt-8 rounded-[22px] border border-primary/30 bg-pastel-orange p-5">
+              <p className="flex items-center gap-2 font-extrabold"><TrendingUp className="h-5 w-5 text-primary" /> Why real engagement wins the algorithm</p>
+              <p className="mt-2 text-sm leading-relaxed text-foreground/75">Instagram, TikTok and Facebook watch how people react to a post in its first hours. Real comments, shares and saves tell them it's worth showing to more people — so a post with genuine early engagement gets pushed further, for free. Bots and fake accounts do the opposite: platforms detect them and quietly bury the post. Guru Boost gives your post that early push with real people.</p>
+              <p className="mt-2 text-[11px] text-muted-foreground">Platforms don't publish their exact formulas, and no one can guarantee virality — but genuine early engagement is one of the clearest signals they reward.</p>
+            </div>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {[
                 { icon: MapPin, t: "Reach buyers near you", c: "Nationwide by default — or only people in your state or city, the ones who can actually walk into your shop." },
                 { icon: Users, t: "Real people, not bots", c: "Every promoter is registered with a real phone number and real accounts. One action per person per post." },
                 { icon: BadgeCheck, t: "Pay for what's proven", c: "Each like, comment and share comes with screenshot proof that we check. Anything we can't deliver comes back to you as credit." },
                 { icon: ShieldCheck, t: "Done for you, today", c: "Send the link on WhatsApp. We write the comment ideas, launch the task and send you a live progress page — usually the same day." },
+                { icon: Crown, t: "Regulars go first", c: "After your second campaign you're a Regular: your posts are launched first and shown to promoters before anyone else's." },
               ].map((f) => <div key={f.t} className="rounded-[22px] border border-border bg-card p-5"><f.icon className="h-5 w-5 text-primary" /><p className="mt-3 font-extrabold">{f.t}</p><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{f.c}</p></div>)}
             </div>
             <div className="mt-8 overflow-hidden rounded-[22px] border border-border bg-card">

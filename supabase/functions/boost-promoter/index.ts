@@ -1,7 +1,7 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { corsHeaders, json, randomCardCode, randomSessionToken, service, sha256 } from "../_shared/card.ts";
-import { isTrusted, maybeWelcomeBonus, normalisePhone, promoterFromSession, uploadProof } from "../_shared/boost.ts";
+import { isTrusted, maybeWelcomeBonus, normalisePhone, promoterFromSession, promoterStanding, regularClientKeys, slotLimit, uploadProof } from "../_shared/boost.ts";
 
 const Pin = z.string().regex(/^\d{4,6}$/);
 const Handle = z.string().trim().max(80).optional().nullable();
@@ -88,7 +88,7 @@ async function dashboard(body: unknown) {
     db.from("boost_ledger").select("id,type,amount,reference,note,created_at").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(200),
     db.from("boost_submissions").select("id,campaign_id,promoter_id,action,handle_used,comment_text,proof_path,payout,status,review_note,created_at,campaign:boost_campaigns(title)").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(200),
     db.from("boost_withdrawals").select("*").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(50),
-    db.from("boost_campaigns").select("id,title,platform,post_url,instructions,suggested_comments,scope,target_state,target_city,actions,ends_at").eq("status", "active").order("created_at", { ascending: false }).limit(100),
+    db.from("boost_campaigns").select("id,title,platform,post_url,instructions,suggested_comments,scope,target_state,target_city,actions,ends_at,client_member_id,client_phone,created_at").eq("status", "active").order("created_at", { ascending: false }).limit(100),
     db.from("boost_settings").select("state_multiplier,city_multiplier,management_fee,transfer_fee,daily_task_cap,card_transfer_bonus").eq("id", true).single(),
   ]);
   for (const r of [promoter, ledger, subs, withdrawals, campaigns, settings]) if (r.error) throw r.error;
@@ -108,20 +108,25 @@ async function dashboard(body: unknown) {
     for (const row of counts || []) used[`${row.campaign_id}:${row.action}`] = (used[`${row.campaign_id}:${row.action}`] || 0) + 1;
   }
   const mine = new Map((subs.data || []).map((s) => [`${s.campaign_id}:${s.action}`, s.status]));
+  const standing = await promoterStanding(db, promoterId);
+  const regularClients = await regularClientKeys(db);
   const tasks = eligible.map((c) => ({
+    priority: regularClients.has(c.client_member_id || "") || regularClients.has(c.client_phone || ""),
     id: c.id, title: c.title, platform: c.platform, post_url: c.post_url, instructions: c.instructions, suggested_comments: c.suggested_comments || [],
     scope: c.scope, target_state: c.target_state, target_city: c.target_city, ends_at: c.ends_at,
     slots: Object.entries(c.actions as Record<string, { target: number; pay: number }>).map(([action, a]) => ({
-      action, pay: a.pay, remaining: Math.max(0, a.target - (used[`${c.id}:${action}`] || 0)),
+      action, pay: a.pay, remaining: Math.max(0, slotLimit(a.target, standing.regular) - (used[`${c.id}:${action}`] || 0)),
+      reservedLeft: Math.max(0, a.target - Math.max(used[`${c.id}:${action}`] || 0, slotLimit(a.target, false))),
       done: mine.has(`${c.id}:${action}`), status: mine.get(`${c.id}:${action}`),
     })),
-  })).filter((t) => t.slots.some((s) => s.remaining > 0 || s.done));
+  })).filter((t) => t.slots.some((s) => s.remaining > 0 || s.done || s.reservedLeft > 0))
+    .sort((a, b) => Number(b.priority) - Number(a.priority));
   const balance = (ledger.data || []).reduce((sum, r) => sum + Number(r.amount), 0);
   const pending = (subs.data || []).filter((s) => s.status === "pending").reduce((sum, s) => sum + Number(s.payout), 0);
   const lifetime = (ledger.data || []).filter((r) => r.type === "earning").reduce((sum, r) => sum + Number(r.amount), 0);
   const { data: card } = await db.from("card_members").select("id,card_code,tier,status").eq("phone", me.phone).eq("status", "active").order("created_at", { ascending: true }).limit(1).maybeSingle();
   return json({
-    promoter: me, balance, pending, lifetime, tasks, settings: settings.data, card: card || null, ledger: ledger.data, withdrawals: withdrawals.data,
+    promoter: me, balance, pending, lifetime, tasks, settings: settings.data, card: card || null, standing, ledger: ledger.data, withdrawals: withdrawals.data,
     submissions: (subs.data || []).map(({ campaign, ...s }) => ({ ...s, campaign_title: (campaign as { title?: string } | null)?.title || "Task" })),
   });
 }
@@ -132,6 +137,14 @@ async function submit(body: unknown) {
   const i = parsed.data;
   const { db, promoterId, tokenHash } = await promoterFromSession(i.session);
   if (!i.proof) return json({ error: "Upload a screenshot showing you completed the action." }, 400);
+  // Reserved slots: only regular promoters can take the last share of each action.
+  const standing = await promoterStanding(db, promoterId);
+  if (!standing.regular) {
+    const { data: camp } = await db.from("boost_campaigns").select("actions").eq("id", i.campaignId).maybeSingle();
+    const target = Number((camp?.actions as Record<string, { target: number }> | undefined)?.[i.action]?.target || 0);
+    const { count } = await db.from("boost_submissions").select("id", { count: "exact", head: true }).eq("campaign_id", i.campaignId).eq("action", i.action).in("status", ["pending", "approved"]);
+    if (target && (count || 0) >= slotLimit(target, false)) return json({ error: `The remaining slots are reserved for Regular promoters. Get ${standing.needed - standing.approved30} more approved tasks this month to unlock them.` }, 400);
+  }
   const proofPath = await uploadProof(promoterId, i.proof);
   const { data, error } = await db.rpc("boost_submit", { p_token_hash: tokenHash, p_campaign_id: i.campaignId, p_action: i.action, p_handle: i.handle, p_comment: i.comment || null, p_proof_path: proofPath });
   if (error) {

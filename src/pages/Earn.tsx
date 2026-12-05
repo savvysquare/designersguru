@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  ArrowRight, Banknote, CheckCircle2, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
+  ArrowRight, Banknote, CheckCircle2, Crown, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
   MessageSquare, Share2, User, UserPlus, Wallet, XCircle,
 } from "lucide-react";
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
@@ -42,7 +42,7 @@ export default function Earn() {
   if (!session) return <Welcome onSignedIn={signedIn} />;
   if (!data) return <div className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
 
-  const open = data.tasks.filter((t) => t.slots.some((s) => !s.done && s.remaining > 0));
+  const open = data.tasks.filter((t) => t.slots.some((s) => !s.done && (s.remaining > 0 || (s.reservedLeft || 0) > 0)));
   return (
     <div className="min-h-screen bg-background pb-24">
       <CardHeader home="/earn" eyebrow="Earn" action={<button onClick={logout} aria-label="Sign out" className={headerButton}><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>} />
@@ -55,6 +55,10 @@ export default function Earn() {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><div className="rounded-xl bg-background/10 p-2.5">Being checked<br /><span className="font-mono text-sm font-semibold">{naira(data.pending)}</span></div><div className="rounded-xl bg-background/10 p-2.5">Earned all-time<br /><span className="font-mono text-sm font-semibold">{naira(data.lifetime)}</span></div></div>
         </div>
+
+        {data.standing && (data.standing.regular
+          ? <div className="mt-3 flex items-center gap-3 rounded-2xl bg-pastel-orange p-3.5 text-sm"><Crown className="h-5 w-5 shrink-0 text-primary" /><p><strong>You're a Regular.</strong> You get first pick: 30% of every task's slots are kept just for Regulars.</p></div>
+          : <div className="mt-3 rounded-2xl border border-border bg-card p-3.5 text-sm"><div className="flex items-center justify-between gap-3"><p><strong>Become a Regular</strong> — get reserved slots on every task.</p><span className="shrink-0 font-mono text-xs font-semibold">{data.standing.approved30}/{data.standing.needed}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (data.standing.approved30 / data.standing.needed) * 100)}%` }} /></div><p className="mt-1.5 text-xs text-muted-foreground">Approved tasks in the last 30 days, with honest screenshots.</p></div>)}
 
         <div className="mt-5">
           {tab === "tasks" && (open.length === 0
@@ -154,7 +158,7 @@ function TaskCard({ task, session, onDone }: { task: Task; session: string; onDo
   return (
     <article className="rounded-[24px] border border-border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{PLATFORM_LABEL[task.platform]}{task.scope !== "general" && ` · ${task.scope === "city" ? task.target_city : task.target_state} only`}</p><h3 className="mt-1 text-lg font-extrabold leading-snug">{task.title}</h3></div>
+        <div className="min-w-0">{task.priority && <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold text-background"><Crown className="h-3 w-3" /> Priority client</span>}<p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{PLATFORM_LABEL[task.platform]}{task.scope !== "general" && ` · ${task.scope === "city" ? task.target_city : task.target_state} only`}</p><h3 className="mt-1 text-lg font-extrabold leading-snug">{task.title}</h3></div>
         <a href={task.post_url} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 rounded-full bg-foreground px-3.5 py-2 text-xs font-bold text-background">Open post <ExternalLink className="h-3.5 w-3.5" /></a>
       </div>
       {task.instructions && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{task.instructions}</p>}
@@ -167,7 +171,7 @@ function TaskCard({ task, session, onDone }: { task: Task; session: string; onDo
               className={`flex h-[84px] flex-col items-center justify-center gap-1 rounded-2xl border text-center ${action === s.action ? "border-primary bg-pastel-orange" : "border-border"} ${disabled ? "opacity-55" : ""}`}>
               {s.done ? (s.status === "approved" ? <CheckCircle2 className="h-5 w-5 text-primary" /> : s.status === "rejected" ? <XCircle className="h-5 w-5 text-destructive" /> : <Clock className="h-5 w-5 text-muted-foreground" />) : <Icon className="h-5 w-5 text-primary" />}
               <span className="text-xs font-bold">{ACTION_LABEL[s.action]}</span>
-              <span className="font-mono text-[11px] font-semibold">{s.done ? (s.status || "sent") : s.remaining === 0 ? "full" : `+${naira(s.pay)}`}</span>
+              <span className="font-mono text-[11px] font-semibold">{s.done ? (s.status || "sent") : s.remaining === 0 ? ((s.reservedLeft || 0) > 0 ? "Regulars only" : "full") : `+${naira(s.pay)}`}</span>
             </button>
           );
         })}

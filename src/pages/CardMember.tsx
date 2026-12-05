@@ -229,7 +229,7 @@ function BoostBuy({ session, balance, onDone, onFund }: { session: string; balan
     } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't start the campaign."); }
     finally { setBusy(false); }
   }
-  if (!open) return <button onClick={() => setOpen(true)} className="flex w-full items-center justify-between gap-3 rounded-[24px] bg-foreground p-5 text-left text-background"><span><span className="block text-lg font-extrabold">Boost a post with your card</span><span className="text-sm text-background/70">Real people like, comment and share your post — paid straight from your balance.</span></span><ArrowRight className="h-5 w-5 shrink-0 text-primary" /></button>;
+  if (!open) return <button onClick={() => setOpen(true)} className="flex w-full items-center justify-between gap-3 rounded-[24px] bg-foreground p-5 text-left text-background"><span><span className="block text-lg font-extrabold">Boost a post with your card</span><span className="text-sm text-background/70">Real early engagement tells the algorithm your post is worth showing to more people. Paid straight from your balance.</span></span><ArrowRight className="h-5 w-5 shrink-0 text-primary" /></button>;
   return (
     <form onSubmit={buy} className="grid gap-5 rounded-[24px] border border-primary/30 bg-card p-5 lg:grid-cols-2">
       <div className="space-y-3">
@@ -237,7 +237,7 @@ function BoostBuy({ session, balance, onDone, onFund }: { session: string; balan
         <div className="flex gap-2"><select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)} className="w-[130px] flex-none rounded-2xl border border-border bg-card px-3 py-3.5 text-sm outline-none">{Object.entries(PLATFORM_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><input required type="url" value={postUrl} onChange={(e) => setPostUrl(e.target.value)} className={`${inputClass} min-w-0 flex-1`} placeholder="Paste your post link" /></div>
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className={inputClass} placeholder="What's the post about? (e.g. New menu this weekend)" />
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className={inputClass} placeholder="Anything promoters should mention? (optional)" />
-        <p className="rounded-2xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">We check your post, write varied comment ideas and launch to real, verified people. Anything we can't deliver is refunded to your card.</p>
+        <p className="rounded-2xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">We check your post, write varied comment ideas and launch to real, verified people. Regular clients (2+ campaigns) are launched first. Anything we can't deliver is refunded to your card.</p>
         <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">Card balance</span><span className="font-mono font-semibold">{money(balance)}</span></div>
         <LoadingButton loading={busy} type="submit" className="w-full">{total > balance ? "Top up to continue" : `Pay ${money(total)} from my card`}</LoadingButton>
       </div>

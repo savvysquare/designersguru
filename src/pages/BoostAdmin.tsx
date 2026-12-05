@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { Check, Copy, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
+import { Activity, Check, Copy, Crown, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
@@ -12,7 +12,7 @@ import {
 
 const db = supabase as unknown as SupabaseClient;
 const err = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
-type Tab = "campaigns" | "review" | "payouts" | "promoters" | "pricing";
+type Tab = "campaigns" | "balance" | "review" | "payouts" | "promoters" | "pricing";
 type Data = {
   campaigns: Campaign[]; submissions: (Submission & { promoter: Pick<Promoter, "full_name" | "phone" | "city" | "state"> | null; campaign: Pick<Campaign, "title" | "platform" | "post_url"> | null })[];
   promoters: Promoter[]; withdrawals: (Withdrawal & { promoter: Pick<Promoter, "full_name" | "phone"> | null })[];
@@ -70,7 +70,7 @@ export default function BoostAdmin() {
   const pendingSubs = data?.submissions.filter((s) => s.status === "pending").length || 0;
   const pendingPay = data?.withdrawals.filter((w) => w.status === "pending").length || 0;
   const tabs: { id: Tab; label: string; icon: typeof Users; n?: number }[] = [
-    { id: "campaigns", label: "Campaigns", icon: Megaphone }, { id: "review", label: "Review", icon: ListChecks, n: pendingSubs },
+    { id: "campaigns", label: "Campaigns", icon: Megaphone }, { id: "balance", label: "Balance", icon: Activity }, { id: "review", label: "Review", icon: ListChecks, n: pendingSubs },
     { id: "payouts", label: "Payouts", icon: Wallet, n: pendingPay }, { id: "promoters", label: "Promoters", icon: Users }, { id: "pricing", label: "Pricing", icon: Settings },
   ];
 
@@ -81,6 +81,7 @@ export default function BoostAdmin() {
         <nav className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">{tabs.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}><t.icon className="h-4 w-4" />{t.label}{!!t.n && <span className="rounded-full bg-foreground px-1.5 font-mono text-[10px] text-background">{t.n}</span>}</button>)}</nav>
         {!data ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : <>
           {tab === "campaigns" && <Campaigns data={data} reload={load} />}
+          {tab === "balance" && <Balance data={data} />}
           {tab === "review" && <Review data={data} reload={load} />}
           {tab === "payouts" && <Payouts data={data} reload={load} />}
           {tab === "promoters" && <Promoters data={data} reload={load} />}
@@ -102,6 +103,14 @@ function Campaigns({ data, reload }: { data: Data; reload: () => Promise<void> }
     }
     return m;
   }, [data.submissions]);
+  const regularKeys = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of data.campaigns) if (c.payment_status !== "unpaid") { const k = c.client_member_id || c.client_phone; if (k) m.set(k, (m.get(k) || 0) + 1); }
+    return new Set([...m].filter(([, n]) => n >= 2).map(([k]) => k));
+  }, [data.campaigns]);
+  const isRegular = (c: Campaign) => regularKeys.has(c.client_member_id || "") || regularKeys.has(c.client_phone || "");
+  const order = { draft: 0, active: 1, paused: 2, completed: 3 } as const;
+  const sorted = [...data.campaigns].sort((a, b) => order[a.status] - order[b.status] || Number(isRegular(b)) - Number(isRegular(a)) || +new Date(b.created_at) - +new Date(a.created_at));
   const revenue = data.campaigns.filter((c) => c.payment_status !== "unpaid").reduce((s, c) => s + Number(c.client_total), 0);
   const owed = data.submissions.filter((s) => s.status === "approved").reduce((s, x) => s + Number(x.payout), 0);
 
@@ -119,11 +128,11 @@ function Campaigns({ data, reload }: { data: Data; reload: () => Promise<void> }
     <div className="mb-5 grid grid-cols-3 gap-3">{[{ l: "Paid campaigns", v: naira(revenue) }, { l: "Earned by promoters", v: naira(owed) }, { l: "Guru gross margin", v: naira(Math.max(0, revenue - owed)) }].map((s) => <div key={s.l} className="rounded-[20px] border border-border bg-card p-4"><p className="font-mono text-lg font-semibold sm:text-xl">{s.v}</p><p className="text-xs text-muted-foreground">{s.l}</p></div>)}</div>
     {!creating ? <button onClick={() => setCreating(true)} className="mb-5 flex w-full items-center justify-center gap-2 rounded-[22px] border border-dashed border-border bg-card py-5 text-sm font-bold"><Plus className="h-4 w-4 text-primary" /> New campaign</button> : <NewCampaign data={data} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
     {data.campaigns.length === 0 ? <EmptyState icon={<Megaphone className="h-8 w-8" />} title="No campaigns yet" copy="Create one for a client — it goes live to promoters when you activate it." /> :
-      <div className="grid gap-3 md:grid-cols-2">{data.campaigns.map((c) => {
+      <div className="grid gap-3 md:grid-cols-2">{sorted.map((c) => {
         const st = stats[c.id] || { approved: 0, pending: 0, paid: 0 };
         const target = Object.values(c.actions).reduce((s, a) => s + (a?.target || 0), 0);
         return <div key={c.id} className="rounded-[22px] border border-border bg-card p-5">
-          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{c.client_name} · {PLATFORM_LABEL[c.platform]}</p><p className="mt-1 truncate font-extrabold">{c.title}</p></div><StatusPill value={c.status} /></div>
+          <div className="flex items-start justify-between gap-2"><div className="min-w-0">{isRegular(c) && <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold text-background"><Crown className="h-3 w-3" /> Regular client — launch first</span>}<p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{c.client_name} · {PLATFORM_LABEL[c.platform]}</p><p className="mt-1 truncate font-extrabold">{c.title}</p></div><StatusPill value={c.status} /></div>
           <p className="mt-1 text-xs text-muted-foreground">{c.scope === "general" ? "All Nigeria" : c.scope === "state" ? c.target_state : `${c.target_city}, ${c.target_state}`} · {Object.entries(c.actions).map(([a, v]) => `${v!.target} ${ACTION_LABEL[a as BoostAction].toLowerCase()}s`).join(", ")}</p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-primary" style={{ width: `${target ? (st.approved / target) * 100 : 0}%` }} /></div>
           <p className="mt-1.5 text-xs text-muted-foreground">{st.approved}/{target} approved · {st.pending} to review · promoters earned {naira(st.paid)}</p>
@@ -293,4 +302,72 @@ function Pricing({ data, reload }: { data: Data; reload: () => Promise<void> }) 
     <p className="text-xs text-muted-foreground">Multipliers raise both the client price and the promoter's pay, so narrow targeting stays attractive to promoters. Set the transfer fee to what your bank or Paystack charges per payout.</p>
     <LoadingButton loading={saving} type="submit">Save pricing</LoadingButton>
   </form>;
+}
+
+/* ---------- Balance meter: is supply matched to demand in each area? ---------- */
+const ACTIVE_SHARE = 0.4;   // share of registered promoters active on a typical day
+const TASKS_PER_DAY = 20;   // tasks an active promoter does per day
+function Balance({ data }: { data: Data }) {
+  const rows = useMemo(() => {
+    const promoters = data.promoters.filter((p) => p.status === "active");
+    const byState = new Map<string, number>();
+    for (const p of promoters) byState.set(p.state, (byState.get(p.state) || 0) + 1);
+    const used = new Map<string, number>();
+    for (const s of data.submissions) if (s.status !== "rejected") used.set(`${s.campaign_id}:${s.action}`, (used.get(`${s.campaign_id}:${s.action}`) || 0) + 1);
+    const open = (c: Campaign) => Object.entries(c.actions).reduce((n, [a, v]) => n + Math.max(0, (v?.target || 0) - (used.get(`${c.id}:${a}`) || 0)), 0);
+    const active = data.campaigns.filter((c) => c.status === "active");
+    const total = promoters.length || 1;
+    const demand = new Map<string, number>();
+    for (const c of active) {
+      const n = open(c);
+      if (c.scope === "general") for (const [st, count] of byState) demand.set(st, (demand.get(st) || 0) + n * (count / total));
+      else if (c.target_state) demand.set(c.target_state, (demand.get(c.target_state) || 0) + n);
+    }
+    const since = Date.now() - 7 * 24 * 3600 * 1000;
+    const earned = new Map<string, number>();
+    const stateOf = new Map(promoters.map((p) => [p.id, p.state]));
+    for (const s of data.submissions) if (s.status === "approved" && +new Date(s.created_at) >= since) { const st = stateOf.get(s.promoter_id); if (st) earned.set(st, (earned.get(st) || 0) + Number(s.payout)); }
+    const states = new Set([...byState.keys(), ...demand.keys()]);
+    const list = [...states].map((st) => {
+      const people = byState.get(st) || 0;
+      const supply = people * ACTIVE_SHARE * TASKS_PER_DAY;
+      const d = Math.round(demand.get(st) || 0);
+      const rho = supply ? d / supply : d ? Infinity : 0;
+      return { st, people, d, supply, rho, days: supply ? d / supply : Infinity, weekly: people ? (earned.get(st) || 0) / people : 0 };
+    }).sort((a, b) => b.d - a.d || b.people - a.people);
+    const allSupply = promoters.length * ACTIVE_SHARE * TASKS_PER_DAY;
+    const allDemand = list.reduce((n, r) => n + r.d, 0);
+    return { list, rho: allSupply ? allDemand / allSupply : allDemand ? Infinity : 0, allDemand, allSupply, people: promoters.length };
+  }, [data]);
+
+  const status = (rho: number) => rho === Infinity ? { t: "No promoters here — recruit", c: "bg-destructive/10 text-destructive" }
+    : rho > 0.9 ? { t: "Need more promoters", c: "bg-destructive/10 text-destructive" }
+    : rho >= 0.5 ? { t: "Healthy", c: "bg-emerald-100 text-emerald-800" }
+    : { t: "Too little work — sell or seed tasks", c: "bg-amber-100 text-amber-800" };
+  const overall = status(rows.rho);
+  const fmtRho = (r: number) => r === Infinity ? "∞" : r.toFixed(2);
+
+  return <div>
+    <div className="rounded-[22px] bg-foreground p-5 text-background">
+      <p className="text-sm text-background/70">Overall balance (ρ = open work ÷ daily promoter capacity)</p>
+      <div className="mt-1 flex flex-wrap items-end gap-3"><p className="font-mono text-4xl font-semibold">{fmtRho(rows.rho)}</p><span className={`mb-1 rounded-full px-2.5 py-1 text-xs font-bold ${overall.c}`}>{overall.t}</span></div>
+      <p className="mt-2 text-xs text-background/60">{rows.allDemand.toLocaleString()} open actions · {rows.people} active promoters ≈ {Math.round(rows.allSupply).toLocaleString()} actions/day capacity. Aim for 0.6–0.85: campaigns fill fast and promoters stay busy.</p>
+    </div>
+    <div className="mt-4 overflow-x-auto rounded-[22px] border border-border bg-card">
+      <table className="w-full min-w-[560px] text-sm">
+        <thead><tr className="border-b border-border bg-secondary/60 text-left text-xs">{["State", "Promoters", "Open actions", "ρ", "Fill time", "Earned/promoter (7d)", "Status"].map((h) => <th key={h} className="px-3 py-2.5 font-bold">{h}</th>)}</tr></thead>
+        <tbody>{rows.list.map((r) => { const st = status(r.rho); return <tr key={r.st} className="border-b border-border last:border-0">
+          <td className="px-3 py-2.5 font-bold">{r.st}</td><td className="px-3 py-2.5 font-mono">{r.people}</td><td className="px-3 py-2.5 font-mono">{r.d.toLocaleString()}</td><td className="px-3 py-2.5 font-mono">{fmtRho(r.rho)}</td>
+          <td className="px-3 py-2.5 font-mono">{r.days === Infinity ? "—" : r.days < 1 ? `${Math.max(1, Math.round(r.days * 24))}h` : `${r.days.toFixed(1)}d`}</td><td className="px-3 py-2.5 font-mono">{naira(r.weekly)}</td>
+          <td className="px-3 py-2.5"><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${st.c}`}>{st.t}</span></td></tr>; })}
+          {!rows.list.length && <tr><td colSpan={7} className="p-4 text-sm text-muted-foreground">No promoters or campaigns yet.</td></tr>}</tbody>
+      </table>
+    </div>
+    <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+      <div className="rounded-2xl border border-border bg-card p-4"><p className="font-bold text-destructive">ρ above 0.9</p><p className="mt-1 text-muted-foreground">Clients wait. Recruit promoters in that state (share /earn there), or pause city targeting.</p></div>
+      <div className="rounded-2xl border border-border bg-card p-4"><p className="font-bold text-emerald-700">ρ 0.5–0.9</p><p className="mt-1 text-muted-foreground">Balanced. Keep growing both sides at the same pace.</p></div>
+      <div className="rounded-2xl border border-border bg-card p-4"><p className="font-bold text-amber-700">ρ below 0.5</p><p className="mt-1 text-muted-foreground">Promoters earn too little. Sell campaigns there, post Guru's own seed tasks, and hold new sign-ups.</p></div>
+    </div>
+    <p className="mt-3 text-xs text-muted-foreground">Estimates assume {ACTIVE_SHARE * 100}% of promoters are active daily, doing {TASKS_PER_DAY} tasks each. Nationwide campaigns are spread across states by promoter numbers.</p>
+  </div>;
 }

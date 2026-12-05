@@ -53,3 +53,29 @@ export async function maybeWelcomeBonus(db: Db, promoterId: string) {
   const { error } = await db.from("boost_ledger").insert({ promoter_id: promoterId, type: "adjustment", amount: WELCOME_BONUS_KOBO, reference: "WELCOME-BONUS", note: "Welcome bonus from Guru Designers" });
   return !error;
 }
+
+// ---- Loyalty: regulars get preference ----
+export const REGULAR_MIN_APPROVED_30D = 10;   // approved tasks in the last 30 days
+export const REGULAR_MAX_REJECT_RATE = 0.10;
+export const RESERVED_FOR_REGULARS = 0.30;    // share of each action's slots kept for regular promoters
+export const REGULAR_CLIENT_MIN_PAID = 2;     // paid campaigns that make a client "regular"
+
+export async function promoterStanding(db: Db, promoterId: string) {
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const { data } = await db.from("boost_submissions").select("status").eq("promoter_id", promoterId).in("status", ["approved", "rejected"]).gte("created_at", since);
+  const approved = (data || []).filter((r) => r.status === "approved").length;
+  const rejected = (data || []).length - approved;
+  const regular = approved >= REGULAR_MIN_APPROVED_30D && rejected / Math.max(1, approved + rejected) <= REGULAR_MAX_REJECT_RATE;
+  return { regular, approved30: approved, needed: REGULAR_MIN_APPROVED_30D };
+}
+
+/** How many slots of an action a promoter may compete for. Non-regulars can't take the reserved share. */
+export const slotLimit = (target: number, regular: boolean) => regular ? target : Math.floor(target * (1 - RESERVED_FOR_REGULARS));
+
+/** Client keys (card member id or phone) with enough paid campaigns to count as regular. */
+export async function regularClientKeys(db: Db) {
+  const { data } = await db.from("boost_campaigns").select("client_member_id,client_phone,payment_status").neq("payment_status", "unpaid");
+  const counts = new Map<string, number>();
+  for (const c of data || []) { const k = c.client_member_id || c.client_phone; if (k) counts.set(k, (counts.get(k) || 0) + 1); }
+  return new Set([...counts].filter(([, n]) => n >= REGULAR_CLIENT_MIN_PAID).map(([k]) => k));
+}

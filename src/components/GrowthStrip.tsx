@@ -16,7 +16,7 @@ const offers = [
     icon: Megaphone,
     tag: "Guru Boost",
     title: "LIKE_TITLE",
-    body: "Real Nigerians in your city like, comment and share your post. Every action is checked before it counts. First campaign is half price.",
+    body: "Platforms push posts that get real early engagement. Real Nigerians in your city like, comment and share yours — every action checked. First campaign half price.",
     cta: "See my price",
     href: "/boost",
     bg: "bg-pastel-orange",
