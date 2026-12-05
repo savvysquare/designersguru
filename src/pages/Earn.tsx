@@ -22,6 +22,9 @@ export default function Earn() {
   const [data, setData] = useState<PromoterDashboard | null>(null);
   const [loading, setLoading] = useState(!!session);
   const [tab, setTab] = useState<"tasks" | "wallet" | "profile">("tasks");
+  const [focus, setFocus] = useState<string | null>(() => new URLSearchParams(window.location.search).get("task"));
+  const [view, setView] = useState<"cards" | "list">(() => { try { return (localStorage.getItem("guru-earn-view") as "cards" | "list") || "cards"; } catch { return "cards"; } });
+  const changeView = (v: "cards" | "list") => { setView(v); try { localStorage.setItem("guru-earn-view", v); } catch { /* ignore */ } };
 
   const refresh = useCallback(async (token = session) => {
     if (!token) return;
@@ -42,7 +45,7 @@ export default function Earn() {
   if (!session) return <Welcome onSignedIn={signedIn} />;
   if (!data) return <div className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
 
-  const focusId = new URLSearchParams(window.location.search).get("task");
+  const focusId = focus;
   const open = data.tasks.filter((t) => t.slots.some((s) => !s.done && (s.remaining > 0 || (s.reservedLeft || 0) > 0)))
     .sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId));
   const focusMissing = !!focusId && !data.tasks.some((t) => t.id === focusId);
@@ -73,8 +76,10 @@ export default function Earn() {
             ? <EmptyState icon={<ListChecks className="h-8 w-8" />} title="No tasks right now" copy="New tasks for your area appear here. Check back later — popular tasks fill up fast." />
             : <div className="space-y-4">
                 <HowItWorks />
-                {focusMissing && <p className="rounded-2xl bg-secondary p-3 text-sm">That task is full or no longer available in your area. Here are your other tasks.</p>}
-                {open.map((t) => <TaskCard key={t.id} task={t} session={session} focused={t.id === focusId} onDone={() => refresh()} />)}
+                <div className="grid grid-cols-2 rounded-full bg-secondary p-1 text-xs font-bold">{(["cards", "list"] as const).map((v) => <button key={v} onClick={() => changeView(v)} className={`rounded-full py-2 ${view === v ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{v === "cards" ? "Task cards" : "Quick list by platform"}</button>)}</div>
+                {view === "list" && <QuickList tasks={open} onUpload={(id) => { setFocus(id); changeView("cards"); }} />}
+                {view === "cards" && focusMissing && <p className="rounded-2xl bg-secondary p-3 text-sm">That task is full or no longer available in your area. Here are your other tasks.</p>}
+                {view === "cards" && open.map((t) => <TaskCard key={t.id} task={t} session={session} focused={t.id === focusId} onDone={() => refresh()} />)}
               </div>)}
           {tab === "wallet" && <WalletPanel data={data} session={session} onDone={() => refresh()} />}
           {tab === "profile" && <ProfilePanel data={data} session={session} onDone={() => refresh()} />}
@@ -326,6 +331,35 @@ function HowItWorks() {
         ].map(([t, c], i) => <li key={t} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground">{i + 1}</span><span><strong>{t}.</strong> <span className="text-muted-foreground">{c}</span></span></li>)}
       </ol>
       <p className="mt-3 rounded-xl bg-secondary p-2.5 text-xs text-muted-foreground">Tip: each task has a code like <span className="font-mono font-bold text-foreground">#A1B2</span> — it matches the code in the WhatsApp post, so you always upload to the right one.</p>
+    </div>
+  );
+}
+
+/* ---------- Every post link on one screen, grouped by platform ---------- */
+const LIST_ORDER = ["instagram", "tiktok", "facebook", "x", "youtube", "other"] as const;
+function QuickList({ tasks, onUpload }: { tasks: Task[]; onUpload: (id: string) => void }) {
+  const groups = LIST_ORDER.map((p) => ({ p, items: tasks.filter((t) => t.platform === p) })).filter((g) => g.items.length);
+  return (
+    <div className="space-y-4">
+      <p className="rounded-2xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">Open each post, do the action and screenshot it. When you're done, tap <strong className="text-foreground">Upload</strong> beside each one to send your proof.</p>
+      {groups.map((g) => (
+        <section key={g.p} className="overflow-hidden rounded-[22px] border border-border bg-card">
+          <p className="border-b border-border bg-secondary/50 px-4 py-2.5 text-sm font-extrabold">{PLATFORM_LABEL[g.p]} <span className="font-mono text-xs font-semibold text-muted-foreground">· {g.items.length}</span></p>
+          <div className="divide-y divide-border">{g.items.map((t) => {
+            const open = t.slots.filter((s) => !s.done && s.remaining > 0);
+            return (
+              <div key={t.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold"><span className="font-mono text-xs text-primary">{taskCode(t.id)}</span> {t.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{open.length ? open.map((s) => `${ACTION_LABEL[s.action]} ${naira(s.pay)}`).join(" · ") : "Regulars only"}</p>
+                </div>
+                <a href={t.post_url} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-xs font-bold text-background">Open <ExternalLink className="h-3 w-3" /></a>
+                <button onClick={() => onUpload(t.id)} className="inline-flex h-9 shrink-0 items-center rounded-full border border-border px-3 text-xs font-bold">Upload</button>
+              </div>
+            );
+          })}</div>
+        </section>
+      ))}
     </div>
   );
 }

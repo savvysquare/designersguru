@@ -241,7 +241,7 @@ function BoostBuy({ session, balance, onDone, onFund }: { session: string; balan
         <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">Card balance</span><span className="font-mono font-semibold">{money(balance)}</span></div>
         <LoadingButton loading={busy} type="submit" className="w-full">{total > balance ? "Top up to continue" : `Pay ${money(total)} from my card`}</LoadingButton>
       </div>
-      <BoostCalculator onChange={setCalc} initial={{ like: 60, comment: 10, share: 5 }} />
+      <BoostCalculator onChange={setCalc} initial={{ like: 60, comment: 10, share: 5 }} platform={platform} />
     </form>
   );
 }

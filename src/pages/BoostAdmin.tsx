@@ -197,7 +197,7 @@ function NewCampaign({ data, onClose, onSaved }: { data: Data; onClose: () => vo
       <label className="flex items-start gap-2 rounded-2xl bg-pastel-orange p-3 text-xs font-bold"><input type="checkbox" checked={launchOffer} onChange={(e) => setLaunchOffer(e.target.checked)} className="mt-0.5" /><span>First-campaign launch offer: client pays half ({naira(clientTotal)}). Promoters are still paid in full — Guru covers the difference{calc && launchOffer ? ` (${naira(calc.quote.promoterTotal - clientTotal > 0 ? calc.quote.promoterTotal - clientTotal : 0)} below promoter cost)` : ""}.</span></label>
       <LoadingButton loading={saving} type="submit" className="w-full">Save as draft</LoadingButton>
     </div>
-    <BoostCalculator onChange={setCalc} showSplit enforceCapacity={false} />
+    <BoostCalculator onChange={setCalc} showSplit enforceCapacity={false} platform={f.platform} />
   </form>;
 }
 
@@ -282,6 +282,8 @@ function Pricing({ data, reload }: { data: Data; reload: () => Promise<void> }) 
   const [rows, setRows] = useState(data.pricing.map((p) => ({ ...p, client: String(p.client_price / 100), pay: String(p.promoter_pay / 100) })));
   const [s, setS] = useState({ state_multiplier: String(data.settings.state_multiplier), city_multiplier: String(data.settings.city_multiplier), management_fee: String(data.settings.management_fee / 100), transfer_fee: String(data.settings.transfer_fee / 100), daily_task_cap: String(data.settings.daily_task_cap) });
   const [saving, setSaving] = useState(false);
+  const hasPlatforms = !!data.settings.platform_multipliers;
+  const [plat, setPlat] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(data.settings.platform_multipliers || {}).map(([k, v]) => [k, String(v)])));
   async function save(e: React.FormEvent) {
     e.preventDefault(); setSaving(true);
     for (const r of rows) {
@@ -290,7 +292,7 @@ function Pricing({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       const { error } = await db.from("boost_pricing").update({ client_price: client, promoter_pay: pay, active: r.active }).eq("action", r.action);
       if (error) { toast.error(error.message); setSaving(false); return; }
     }
-    const { error } = await db.from("boost_settings").update({ state_multiplier: Number(s.state_multiplier), city_multiplier: Number(s.city_multiplier), management_fee: Math.round(Number(s.management_fee) * 100), transfer_fee: Math.round(Number(s.transfer_fee) * 100), daily_task_cap: Number(s.daily_task_cap) }).eq("id", true);
+    const { error } = await db.from("boost_settings").update({ state_multiplier: Number(s.state_multiplier), city_multiplier: Number(s.city_multiplier), management_fee: Math.round(Number(s.management_fee) * 100), transfer_fee: Math.round(Number(s.transfer_fee) * 100), daily_task_cap: Number(s.daily_task_cap), ...(hasPlatforms ? { platform_multipliers: Object.fromEntries(Object.entries(plat).map(([k, v]) => [k, Math.max(0.5, Number(v) || 1)])) } : {}) }).eq("id", true);
     setSaving(false);
     if (error) toast.error(error.message); else { toast.success("Pricing saved. Existing campaigns keep their original prices."); reload(); }
   }
@@ -308,6 +310,8 @@ function Pricing({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       {([["state_multiplier", "State targeting ×"], ["city_multiplier", "City targeting ×"], ["management_fee", "Setup fee per campaign ₦"], ["transfer_fee", "Withdrawal transfer fee ₦"], ["daily_task_cap", "Max tasks per promoter / 24h"]] as const).map(([k, l]) =>
         <label key={k} className="text-xs font-bold">{l}<input required type="number" step="any" min="0" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} className={`${inputClass} mt-1 font-mono`} /></label>)}
     </div>
+    {hasPlatforms ? <div className="rounded-[22px] border border-border bg-card p-5"><p className="mb-3 font-extrabold">Platform multipliers</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Object.keys(plat).map((k) => <label key={k} className="text-xs font-bold">{PLATFORM_LABEL[k as Platform] || k} ×<input required type="number" step="0.05" min="0.5" max="5" value={plat[k]} onChange={(e) => setPlat({ ...plat, [k]: e.target.value })} className={`${inputClass} mt-1 font-mono`} /></label>)}</div><p className="mt-3 text-xs text-muted-foreground">Applied on top of the base price and location, for both clients and promoters.</p></div>
+      : <p className="rounded-2xl bg-secondary p-4 text-xs text-muted-foreground">Platform pricing switches on after the next database update.</p>}
     <p className="text-xs text-muted-foreground">Multipliers raise both the client price and the promoter's pay, so narrow targeting stays attractive to promoters. Set the transfer fee to what your bank or Paystack charges per payout.</p>
     <LoadingButton loading={saving} type="submit">Save pricing</LoadingButton>
   </form>;

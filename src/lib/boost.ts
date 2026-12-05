@@ -5,7 +5,7 @@ export type Scope = "general" | "state" | "city";
 export type Platform = "facebook" | "instagram" | "tiktok" | "x" | "youtube" | "other";
 
 export type PricingRow = { action: BoostAction; label: string; client_price: number; promoter_pay: number; sort: number; active: boolean };
-export type BoostSettings = { state_multiplier: number; city_multiplier: number; management_fee: number; transfer_fee: number; daily_task_cap: number; card_transfer_bonus?: number };
+export type BoostSettings = { state_multiplier: number; city_multiplier: number; management_fee: number; transfer_fee: number; daily_task_cap: number; card_transfer_bonus?: number; platform_multipliers?: Partial<Record<Platform, number>> };
 export type CampaignActions = Partial<Record<BoostAction, { target: number; client: number; pay: number }>>;
 
 export type Campaign = {
@@ -74,14 +74,20 @@ export function scopeMultiplier(scope: Scope, settings: Pick<BoostSettings, "sta
   return scope === "city" ? Number(settings.city_multiplier) : scope === "state" ? Number(settings.state_multiplier) : 1;
 }
 
+/** Per-platform price factor (set in admin → Pricing). Defaults to 1 until configured. */
+export function platformMultiplier(platform: Platform | undefined, settings: Pick<BoostSettings, "platform_multipliers">) {
+  return Number((platform && settings.platform_multipliers?.[platform]) ?? 1) || 1;
+}
+
 /** Prices one campaign. Narrower targeting costs more for the client and pays more to promoters. */
 export function priceCampaign(
   targets: Partial<Record<BoostAction, number>>,
   scope: Scope,
   pricing: PricingRow[],
-  settings: Pick<BoostSettings, "state_multiplier" | "city_multiplier" | "management_fee">,
+  settings: Pick<BoostSettings, "state_multiplier" | "city_multiplier" | "management_fee" | "platform_multipliers">,
+  platform?: Platform,
 ) {
-  const multiplier = scopeMultiplier(scope, settings);
+  const multiplier = scopeMultiplier(scope, settings) * platformMultiplier(platform, settings);
   const actions: CampaignActions = {};
   let engagement = 0; let promoterTotal = 0;
   for (const row of pricing) {

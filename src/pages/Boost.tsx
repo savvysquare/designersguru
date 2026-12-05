@@ -76,13 +76,10 @@ export default function Boost() {
             <h2 className="text-2xl font-extrabold tracking-tight">See your price in seconds</h2>
             <p className="mb-4 mt-1 text-sm text-muted-foreground">Pick a pack or set your own numbers. First campaign: half price.</p>
             <div className="mb-4 grid grid-cols-3 gap-2">{PACKS.map((p, i) => <button type="button" key={p.name} onClick={() => setPack(i)} className={`rounded-2xl border p-3 text-left ${pack === i ? "border-primary bg-pastel-orange" : "border-border bg-card"}`}><p className="text-xs font-extrabold">{p.name}</p><p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{p.blurb}</p></button>)}</div>
-            <BoostCalculator key={pack} initial={PACKS[pack].targets} onChange={setCalc} />
+            <BoostCalculator key={pack} initial={PACKS[pack].targets} onChange={setCalc} platform={platform} onPlatform={setPlatform} />
             <form onSubmit={request} className="mt-4 space-y-3 rounded-[22px] border border-border bg-card p-5">
               <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Business name" />
-              <div className="grid grid-cols-[130px_1fr] gap-2">
-                <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)} className={inputClass}>{Object.entries(PLATFORM_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-                <input type="url" value={link} onChange={(e) => setLink(e.target.value)} className={inputClass} placeholder="Post link (optional)" />
-              </div>
+              <input type="url" value={link} onChange={(e) => setLink(e.target.value)} className={inputClass} placeholder={`${PLATFORM_LABEL[platform]} post link (optional)`} />
               <button disabled={!calc || calc.quote.total === 0} className="flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3.5 text-sm font-bold text-primary-foreground disabled:opacity-50"><MessageCircle className="h-4 w-4" /> Request on WhatsApp <ArrowRight className="h-4 w-4" /></button>
               <p className="text-center text-xs text-muted-foreground">{calc ? `${SCOPE_LABEL[calc.scope]} · ` : ""}We confirm, take payment and launch — usually same day.</p>
             </form>

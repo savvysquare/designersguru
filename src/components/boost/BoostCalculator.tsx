@@ -5,8 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { inputClass } from "@/components/card/CardUI";
 import { money, useCurrency } from "@/lib/locale";
 import {
-  ACTION_LABEL, NIGERIA_STATES, SCOPE_LABEL, boostPublic, priceCampaign, scopeMultiplier,
-  type BoostAction, type BoostSettings, type PricingRow, type Scope,
+  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, SCOPE_LABEL, boostPublic, platformMultiplier, priceCampaign, scopeMultiplier,
+  type BoostAction, type BoostSettings, type Platform, type PricingRow, type Scope,
 } from "@/lib/boost";
 
 const db = supabase as unknown as SupabaseClient;
@@ -24,7 +24,7 @@ export function usePricing() {
   const load = async () => {
     const [p, s] = await Promise.all([
       db.from("boost_pricing").select("*").order("sort"),
-      db.from("boost_settings").select("state_multiplier,city_multiplier,management_fee,transfer_fee,daily_task_cap").eq("id", true).maybeSingle(),
+      db.from("boost_settings").select("*").eq("id", true).maybeSingle(),
     ]);
     if (p.error || s.error) setError((p.error || s.error)!.message);
     setPricing((p.data || []) as PricingRow[]);
@@ -53,7 +53,13 @@ function useCapacity(scope: Scope, state: string, city: string) {
 
 const fmtTime = (days: number) => days <= 0 ? "—" : days < 1 ? `~${Math.max(1, Math.ceil(days * 24))}h` : `~${Math.ceil(days)} day${Math.ceil(days) > 1 ? "s" : ""}`;
 
-export function BoostCalculator({ onChange, showSplit = false, initial, enforceCapacity = true }: { onChange?: (v: CalculatorValue) => void; showSplit?: boolean; initial?: Partial<Record<BoostAction, number>>; enforceCapacity?: boolean }) {
+const PLATFORMS: Platform[] = ["instagram", "tiktok", "facebook", "x", "youtube", "other"];
+
+export function BoostCalculator({ onChange, showSplit = false, initial, enforceCapacity = true, platform, onPlatform }: {
+  onChange?: (v: CalculatorValue) => void; showSplit?: boolean; initial?: Partial<Record<BoostAction, number>>; enforceCapacity?: boolean;
+  /** The platform being priced. Pass onPlatform to show the platform picker inside the calculator. */
+  platform?: Platform; onPlatform?: (p: Platform) => void;
+}) {
   const { pricing, settings, error } = usePricing();
   const { isNaira } = useCurrency();
   const [targets, setTargets] = useState<Partial<Record<BoostAction, number>>>(initial || { like: 200, comment: 30, share: 20 });
@@ -71,15 +77,23 @@ export function BoostCalculator({ onChange, showSplit = false, initial, enforceC
       return changed ? next : t;
     });
   }, [cap, enforceCapacity]);
-  const quote = useMemo(() => (pricing && settings ? priceCampaign(targets, scope, pricing, settings) : null), [targets, scope, pricing, settings]);
+  const quote = useMemo(() => (pricing && settings ? priceCampaign(targets, scope, pricing, settings, platform) : null), [targets, scope, pricing, settings, platform]);
   useEffect(() => { if (quote) onChange?.({ targets, scope, state, city, quote }); }, [quote, state, city]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <p className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">Pricing couldn't load: {error}</p>;
   if (!pricing || !settings || !quote) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>;
-  const mult = scopeMultiplier(scope, settings);
+  const mult = scopeMultiplier(scope, settings) * platformMultiplier(platform, settings);
 
   return (
     <div className="space-y-5">
+      {onPlatform && <div>
+        <p className="mb-2 text-xs font-bold">Which platform?</p>
+        <div className="grid grid-cols-3 gap-2">{PLATFORMS.map((p) => { const m = platformMultiplier(p, settings); return (
+          <button type="button" key={p} onClick={() => onPlatform(p)} className={`rounded-2xl border px-2 py-2.5 text-center text-xs font-bold ${platform === p ? "border-primary bg-pastel-orange text-foreground" : "border-border bg-card text-muted-foreground"}`}>
+            {PLATFORM_LABEL[p].replace(" (Twitter)", "")}
+            {m !== 1 && <span className="mt-0.5 block font-mono text-[10px] font-semibold text-primary">×{m}</span>}
+          </button>); })}</div>
+      </div>}
       <div>
         <p className="mb-2 flex items-center gap-2 text-xs font-bold"><MapPin className="h-4 w-4 text-primary" /> Who should engage?</p>
         <div className="grid grid-cols-3 gap-2">
