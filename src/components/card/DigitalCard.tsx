@@ -7,7 +7,8 @@ type Member = Pick<CardMember, "business_name" | "card_code" | "tier">;
 
 // All sizes use container-width units (cqw), so the card keeps identical
 // proportions on a phone, a desktop and in the downloaded image.
-const shell = "relative aspect-[1.586/1] w-full overflow-hidden rounded-[4.5cqw] [container-type:inline-size]";
+const wrap = "w-full [container-type:inline-size]";
+const shell = "relative aspect-[1.586/1] w-full overflow-hidden rounded-[4.5cqw]";
 
 function useQr(code: string | null) {
   const [qr, setQr] = useState("");
@@ -25,7 +26,7 @@ type FaceProps = { member: Member; balance?: number; showBalance?: boolean; qr: 
 export function CardFront({ member, balance = 0, showBalance = true }: Omit<FaceProps, "qr">) {
   const code = member.card_code || "GURU-PENDING";
   return (
-    <div className={`${shell} bg-[#141414] text-white`}>
+    <div className={wrap}><div className={`${shell} bg-[#141414] text-white`}>
       <div className="absolute -right-[14cqw] -top-[18cqw] h-[56cqw] w-[56cqw] rounded-full border-[10cqw] border-[#ea782e]/25" />
       <div className="absolute -bottom-[26cqw] left-[18cqw] h-[48cqw] w-[48cqw] rounded-full border-[7cqw] border-[#ea782e]/10" />
       <div className="relative flex h-full flex-col justify-between p-[6cqw]">
@@ -50,14 +51,14 @@ export function CardFront({ member, balance = 0, showBalance = true }: Omit<Face
           <Wifi className="h-[5cqw] w-[5cqw] shrink-0 rotate-90 text-white/60" />
         </div>
       </div>
-    </div>
+    </div></div>
   );
 }
 
 export function CardBack({ member, qr }: Pick<FaceProps, "member" | "qr">) {
   const code = member.card_code || "GURU-PENDING";
   return (
-    <div className={`${shell} border border-black/10 bg-white text-[#141414]`}>
+    <div className={wrap}><div className={`${shell} border border-black/10 bg-white text-[#141414]`}>
       <div className="flex h-full items-center gap-[5cqw] p-[6cqw]">
         <div className="flex aspect-square h-full shrink-0 items-center justify-center rounded-[3cqw] bg-white">
           {qr ? <img src={qr} alt={`QR code for ${code}`} className="h-full w-full" /> : <div className="h-full w-full rounded-[3cqw] bg-black/5" />}
@@ -71,7 +72,7 @@ export function CardBack({ member, qr }: Pick<FaceProps, "member" | "qr">) {
           <p className="mt-[2.5cqw] text-[2.1cqw] leading-snug text-black/50">Credit for Guru Designers services only. Not a bank card. Keep your PIN private.</p>
         </div>
       </div>
-    </div>
+    </div></div>
   );
 }
 
