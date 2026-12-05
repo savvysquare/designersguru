@@ -7,7 +7,7 @@ import {
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { PhoneInput } from "@/components/LocaleControls";
 import {
-  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, taskCode, whatsappAlertsUrl,
+  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, registeredHandle, taskCode, VERIFIED_PLATFORMS, whatsappAlertsUrl,
   type BoostAction, type PromoterDashboard, type Task,
 } from "@/lib/boost";
 
@@ -79,7 +79,7 @@ export default function Earn() {
                 <div className="grid grid-cols-2 rounded-full bg-secondary p-1 text-xs font-bold">{(["cards", "list"] as const).map((v) => <button key={v} onClick={() => changeView(v)} className={`rounded-full py-2 ${view === v ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{v === "cards" ? "Task cards" : "Quick list by platform"}</button>)}</div>
                 {view === "list" && <QuickList tasks={open} onUpload={(id) => { setFocus(id); changeView("cards"); }} />}
                 {view === "cards" && focusMissing && <p className="rounded-2xl bg-secondary p-3 text-sm">That task is full or no longer available in your area. Here are your other tasks.</p>}
-                {view === "cards" && open.map((t) => <TaskCard key={t.id} task={t} session={session} focused={t.id === focusId} onDone={() => refresh()} />)}
+                {view === "cards" && open.map((t) => <TaskCard key={t.id} task={t} session={session} focused={t.id === focusId} promoter={data.promoter} onAddAccount={() => setTab("profile")} onDone={() => refresh()} />)}
               </div>)}
           {tab === "wallet" && <WalletPanel data={data} session={session} onDone={() => refresh()} />}
           {tab === "profile" && <ProfilePanel data={data} session={session} onDone={() => refresh()} />}
@@ -133,7 +133,7 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
               <select required value={f.state} onChange={set("state")} className={inputClass}>{NIGERIA_STATES.map((s) => <option key={s}>{s}</option>)}</select>
               <input required minLength={2} value={f.city} onChange={set("city")} className={inputClass} placeholder="City / town" />
             </div>
-            <p className="pt-1 text-xs font-bold">Your social accounts <span className="font-medium text-muted-foreground">— at least one</span></p>
+            <p className="pt-1 text-xs font-bold">Accounts you will engage from <span className="font-medium text-muted-foreground">— at least one. We verify every task against these.</span></p>
             <div className="grid grid-cols-2 gap-2">
               <input value={f.instagram} onChange={set("instagram")} className={inputClass} placeholder="Instagram @" />
               <input value={f.facebook} onChange={set("facebook")} className={inputClass} placeholder="Facebook name" />
@@ -151,9 +151,12 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
 }
 
 /* ---------- One task ---------- */
-function TaskCard({ task, session, onDone, focused = false }: { task: Task; session: string; onDone: () => void; focused?: boolean }) {
+function TaskCard({ task, session, onDone, focused = false, promoter, onAddAccount }: { task: Task; session: string; onDone: () => void; focused?: boolean; promoter: PromoterDashboard["promoter"]; onAddAccount: () => void }) {
   const [action, setAction] = useState<BoostAction | null>(null);
-  const [handle, setHandle] = useState("");
+  const verified = (VERIFIED_PLATFORMS as readonly string[]).includes(task.platform);
+  const myHandle = registeredHandle(promoter, task.platform);
+  const needsAccount = verified && !myHandle;
+  const [handle, setHandle] = useState(myHandle);
   const [comment, setComment] = useState("");
   const [proof, setProof] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -196,11 +199,17 @@ function TaskCard({ task, session, onDone, focused = false }: { task: Task; sess
         })}
       </div>
 
-      {action && slot && (
+      {action && needsAccount && (
+        <div className="mt-4 rounded-2xl bg-pastel-orange p-4 text-sm">
+          <p><strong>Add your {PLATFORM_LABEL[task.platform]} account first.</strong> We check every screenshot against the account you registered, so you can only engage from your own verified account.</p>
+          <button type="button" onClick={onAddAccount} className="mt-3 inline-flex h-9 items-center rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground">Add my {PLATFORM_LABEL[task.platform]} account</button>
+        </div>
+      )}
+      {action && slot && !needsAccount && (
         <form onSubmit={submit} className="mt-4 space-y-3 rounded-2xl bg-secondary/60 p-4">
           <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
             <li>Tap <strong>Open post</strong> and {action === "like" ? "like or react to it" : action === "follow" ? "follow the page" : action === "comment" ? "leave a comment" : "share or repost it"} from your real account.</li>
-            <li>Take a screenshot that shows your account name and the {action}.</li>
+            <li>Take a screenshot that shows <strong>your registered account name</strong> and the {action}.</li>
             <li>Upload it below. Keep the {action} up — removing it after payment gets you banned.</li>
           </ol>
           {action === "comment" && task.suggested_comments.length > 0 && (
@@ -210,7 +219,9 @@ function TaskCard({ task, session, onDone, focused = false }: { task: Task; sess
             </div>
           )}
           {action === "comment" && <textarea required minLength={3} maxLength={500} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} className={inputClass} placeholder="Paste the exact comment you posted" />}
-          <input required value={handle} onChange={(e) => setHandle(e.target.value)} className={inputClass} placeholder={`Your ${PLATFORM_LABEL[task.platform]} username`} />
+          {verified
+            ? <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm"><span>Engaging as <strong>@{myHandle}</strong></span><button type="button" onClick={onAddAccount} className="text-xs font-bold text-primary">Change</button></div>
+            : <input required value={handle} onChange={(e) => setHandle(e.target.value)} className={inputClass} placeholder={`Your ${PLATFORM_LABEL[task.platform]} username or channel`} />}
           <input required type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setProof(e.target.files?.[0] || null)} className={`${inputClass} file:mr-3 file:rounded-full file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-bold`} />
           <LoadingButton loading={busy} type="submit" className="w-full">Submit for {naira(slot.pay)}</LoadingButton>
         </form>
@@ -273,7 +284,7 @@ function ProfilePanel({ data, session, onDone }: { data: PromoterDashboard; sess
       <p className="font-extrabold">{p.full_name}</p><p className="-mt-2 text-sm text-muted-foreground">{p.phone}</p>
       <p className="pt-2 text-xs font-bold">Location</p>
       <div className="grid grid-cols-2 gap-2"><select value={f.state} onChange={set("state")} className={inputClass}>{NIGERIA_STATES.map((s) => <option key={s}>{s}</option>)}</select><input required value={f.city} onChange={set("city")} className={inputClass} placeholder="City / town" /></div>
-      <p className="pt-2 text-xs font-bold">Social accounts</p>
+      <p className="pt-2 text-xs font-bold">Accounts you engage from <span className="font-medium text-muted-foreground">— every task on that platform must come from this account</span></p>
       <div className="grid grid-cols-2 gap-2"><input value={f.instagram} onChange={set("instagram")} className={inputClass} placeholder="Instagram @" /><input value={f.facebook} onChange={set("facebook")} className={inputClass} placeholder="Facebook" /><input value={f.tiktok} onChange={set("tiktok")} className={inputClass} placeholder="TikTok @" /><input value={f.xHandle} onChange={set("xHandle")} className={inputClass} placeholder="X @" /></div>
       <p className="pt-2 text-xs font-bold">Bank for withdrawals</p>
       <input value={f.bankName} onChange={set("bankName")} className={inputClass} placeholder="Bank (e.g. Moniepoint, OPay, GTBank)" />

@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
 import {
-  ACTION_LABEL, PLATFORM_LABEL, WHATSAPP_CHANNEL_URL, boostAdminAction, naira, proofLink, taskCode,
+  ACTION_LABEL, PLATFORM_LABEL, WHATSAPP_CHANNEL_URL, boostAdminAction, cleanHandle, naira, profileUrl, proofLink, registeredHandle, taskCode,
   type BoostAction, type BoostSettings, type Campaign, type Platform, type PricingRow, type Promoter, type Submission, type Withdrawal,
 } from "@/lib/boost";
 
@@ -14,7 +14,7 @@ const db = supabase as unknown as SupabaseClient;
 const err = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 type Tab = "campaigns" | "broadcast" | "balance" | "review" | "payouts" | "promoters" | "pricing";
 type Data = {
-  campaigns: Campaign[]; submissions: (Submission & { promoter: Pick<Promoter, "full_name" | "phone" | "city" | "state"> | null; campaign: Pick<Campaign, "title" | "platform" | "post_url"> | null })[];
+  campaigns: Campaign[]; submissions: (Submission & { promoter: Pick<Promoter, "full_name" | "phone" | "city" | "state" | "instagram" | "facebook" | "tiktok" | "x_handle"> | null; campaign: Pick<Campaign, "title" | "platform" | "post_url"> | null })[];
   promoters: Promoter[]; withdrawals: (Withdrawal & { promoter: Pick<Promoter, "full_name" | "phone"> | null })[];
   pricing: PricingRow[]; settings: BoostSettings & { id: boolean }; members: { id: string; business_name: string; card_code: string | null }[];
 };
@@ -37,7 +37,7 @@ export default function BoostAdmin() {
     setLoading(true);
     const r = await Promise.all([
       db.from("boost_campaigns").select("*").order("created_at", { ascending: false }),
-      db.from("boost_submissions").select("*,promoter:boost_promoters(full_name,phone,city,state),campaign:boost_campaigns(title,platform,post_url)").order("created_at", { ascending: false }).limit(1000),
+      db.from("boost_submissions").select("*,promoter:boost_promoters(full_name,phone,city,state,instagram,facebook,tiktok,x_handle),campaign:boost_campaigns(title,platform,post_url)").order("created_at", { ascending: false }).limit(1000),
       db.from("boost_promoters").select("id,full_name,phone,email,state,city,facebook,instagram,tiktok,x_handle,bank_name,account_number,account_name,status,created_at").order("created_at", { ascending: false }),
       db.from("boost_withdrawals").select("*,promoter:boost_promoters(full_name,phone)").order("created_at", { ascending: false }).limit(500),
       db.from("boost_pricing").select("*").order("sort"),
@@ -227,7 +227,15 @@ function Review({ data, reload }: { data: Data; reload: () => Promise<void> }) {
       <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" aria-label="Select" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">{ACTION_LABEL[s.action]} · {s.campaign?.title}</p>
-        <p className="text-xs text-muted-foreground">{s.promoter?.full_name} ({s.promoter?.city}, {s.promoter?.state}) · @{s.handle_used.replace(/^@/, "")} · {naira(s.payout)}</p>
+        <p className="text-xs text-muted-foreground">{s.promoter?.full_name} ({s.promoter?.city}, {s.promoter?.state}) · {naira(s.payout)}</p>
+        {(() => {
+          const platform = s.campaign?.platform as Platform | undefined;
+          const reg = s.promoter && platform ? registeredHandle(s.promoter, platform) : "";
+          const used = cleanHandle(s.handle_used);
+          const url = platform ? profileUrl(platform, reg || used) : null;
+          const mismatch = !!reg && reg.toLowerCase() !== used.toLowerCase();
+          return <p className={`mt-1 text-xs ${mismatch ? "font-bold text-destructive" : ""}`}>Account: <span className="font-mono">@{reg || used}</span>{reg ? " (registered)" : " (not registered)"}{mismatch ? ` — screenshot claims @${used}` : ""}{url && <> · <a href={url} target="_blank" rel="noreferrer" className="font-bold text-primary">View profile</a></>} <span className="text-muted-foreground">— check the screenshot shows this account.</span></p>;
+        })()}
         {s.comment_text && <p className="mt-1.5 rounded-lg bg-secondary p-2 text-xs">"{s.comment_text}"</p>}
         <div className="mt-2 flex gap-2 text-xs font-bold"><button onClick={() => proof(s.id)} className="flex items-center gap-1 text-primary"><ImageIcon className="h-3.5 w-3.5" /> Screenshot</button>{s.campaign?.post_url && <a href={s.campaign.post_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-muted-foreground"><ExternalLink className="h-3.5 w-3.5" /> Post</a>}</div>
       </div>

@@ -137,6 +137,15 @@ async function submit(body: unknown) {
   const i = parsed.data;
   const { db, promoterId, tokenHash } = await promoterFromSession(i.session);
   if (!i.proof) return json({ error: "Upload a screenshot showing you completed the action." }, 400);
+  // Verification: tasks on Instagram, Facebook, TikTok and X must come from the account the promoter registered.
+  const { data: camp0 } = await db.from("boost_campaigns").select("platform").eq("id", i.campaignId).maybeSingle();
+  const column: Record<string, string> = { instagram: "instagram", facebook: "facebook", tiktok: "tiktok", x: "x_handle" };
+  if (camp0 && column[camp0.platform]) {
+    const { data: me } = await db.from("boost_promoters").select(column[camp0.platform]).eq("id", promoterId).single();
+    const registered = String((me as Record<string, string | null> | null)?.[column[camp0.platform]] || "").trim().replace(/^@+/, "");
+    if (!registered) return json({ error: "Add this platform's account to your profile first. Tasks must come from your registered account." }, 400);
+    i.handle = registered;
+  }
   // Reserved slots: only regular promoters can take the last share of each action.
   const standing = await promoterStanding(db, promoterId);
   if (!standing.regular) {

@@ -57,6 +57,20 @@ export const taskCode = (id: string) => `#${id.replace(/-/g, "").slice(0, 4).toU
 /** Opens Guru Earn straight on one task, ready for the screenshot upload. */
 export const proofLink = (id: string, origin = window.location.origin) => `${origin}/earn?task=${id}`;
 
+/** Platforms where promoters register an account (and must use it for tasks). */
+export const VERIFIED_PLATFORMS = ["instagram", "facebook", "tiktok", "x"] as const;
+export const cleanHandle = (h: string | null | undefined) => String(h || "").trim().replace(/^@+/, "").replace(/^https?:\/\/(www\.)?[^/]+\//i, "").replace(/\/+$/, "");
+export function registeredHandle(p: Pick<Promoter, "instagram" | "facebook" | "tiktok" | "x_handle">, platform: Platform) {
+  const v = platform === "instagram" ? p.instagram : platform === "facebook" ? p.facebook : platform === "tiktok" ? p.tiktok : platform === "x" ? p.x_handle : null;
+  return cleanHandle(v);
+}
+export function profileUrl(platform: Platform, handle: string) {
+  const h = encodeURIComponent(cleanHandle(handle));
+  if (!h) return null;
+  return platform === "instagram" ? `https://instagram.com/${h}` : platform === "tiktok" ? `https://www.tiktok.com/@${h}` : platform === "x" ? `https://x.com/${h}`
+    : platform === "facebook" ? `https://www.facebook.com/search/top?q=${h}` : null;
+}
+
 export const ACTIONS: BoostAction[] = ["like", "follow", "comment", "share"];
 export const ACTION_LABEL: Record<BoostAction, string> = { like: "Like", follow: "Follow", comment: "Comment", share: "Share" };
 export const PLATFORM_LABEL: Record<Platform, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", x: "X (Twitter)", youtube: "YouTube", other: "Other" };
