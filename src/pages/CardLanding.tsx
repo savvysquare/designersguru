@@ -5,11 +5,14 @@ import { ArrowRight, BadgeCheck, Check, CreditCard, Landmark, QrCode, ShieldChec
 import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, inputClass, LoadingButton } from "@/components/card/CardUI";
 import { DigitalCard } from "@/components/card/DigitalCard";
+import { CurrencySwitcher, PhoneInput } from "@/components/LocaleControls";
+import { money, useCurrency } from "@/lib/locale";
+import { memberAction } from "@/lib/card";
 
 const tiers = [
   { name: "Bronze", discount: "5%", threshold: "Start here", bonus: "Member pricing on every service" },
-  { name: "Silver", discount: "8%", threshold: "₦250,000 total top-ups", bonus: "+ 3% bonus credit on every top-up" },
-  { name: "Gold", discount: "12%", threshold: "₦1,000,000 total top-ups", bonus: "+ 5% bonus credit on every top-up" },
+  { name: "Silver", discount: "8%", threshold: "SILVER", bonus: "+ 3% bonus credit on every top-up" },
+  { name: "Gold", discount: "12%", threshold: "GOLD", bonus: "+ 5% bonus credit on every top-up" },
 ];
 
 export default function CardLanding() {
@@ -20,6 +23,24 @@ export default function CardLanding() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  useCurrency();
+  const [openMode, setOpenMode] = useState<"phone" | "code">("phone");
+  const [loginPhone, setLoginPhone] = useState("");
+  const [loginPin, setLoginPin] = useState("");
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState("");
+
+  async function openCard(event: React.FormEvent) {
+    event.preventDefault(); setOpenError("");
+    if (openMode === "code") { if (code.trim()) navigate(`/card/${encodeURIComponent(code.trim().toUpperCase())}`); return; }
+    setOpening(true);
+    try {
+      const r = await memberAction<{ session: string; code: string }>("unlock", { phone: loginPhone, pin: loginPin });
+      try { localStorage.setItem(`guru-card-session-${r.code}`, r.session); } catch { /* private mode */ }
+      navigate(`/card/${r.code}`);
+    } catch (e) { setOpenError(e instanceof Error ? e.message : "Couldn't open your card."); }
+    finally { setOpening(false); }
+  }
 
   async function apply(event: React.FormEvent) {
     event.preventDefault();
@@ -40,17 +61,22 @@ export default function CardLanding() {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader action={<a href="#open" className="rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">Open my card</a>} />
+      <CardHeader action={<div className="flex items-center gap-2"><CurrencySwitcher className="hidden sm:block" /><a href="#open" className="rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">Open my card</a></div>} />
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-12 md:px-[60px] md:pb-28 md:pt-20 lg:grid-cols-[1.05fr_.95fr]">
           <div>
             <div className="tag-label mb-6 bg-pastel-orange text-primary"><Sparkles className="mr-1.5 h-3.5 w-3.5" /> Client membership credit</div>
             <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl text-[46px] font-black leading-[1.02] tracking-[-0.045em] text-foreground sm:text-6xl md:text-7xl">Pay less for<br /><span className="text-primary">every design you'll ever need.</span></motion.h1>
             <p className="mt-6 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Put your design budget on a Guru Card and every flyer, logo, website and video costs you less — up to 12% off, plus bonus credit every time you top up. No queues, no haggling: open your card, pick a service, done.</p>
-            <form id="open" className="mt-8 max-w-md scroll-mt-28 rounded-[24px] border border-border bg-card p-4 shadow-sm" onSubmit={(e) => { e.preventDefault(); if (code.trim()) navigate(`/card/${encodeURIComponent(code.trim().toUpperCase())}`); }}>
+            <form id="open" onSubmit={openCard} className="mt-8 max-w-md scroll-mt-28 rounded-[24px] border border-border bg-card p-4 shadow-sm">
               <p className="mb-3 flex items-center gap-2 text-sm font-extrabold"><QrCode className="h-4 w-4 text-primary" /> Already a member? Open your card</p>
-              <div className="flex gap-2"><input aria-label="Card code" required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${inputClass} py-3 font-mono uppercase`} placeholder="GURU-XXXX-XXXX" /><button className="shrink-0 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground">Open</button></div>
-              <p className="mt-2 text-xs text-muted-foreground">Or just scan the QR on the back of your card.</p>
+              <div className="mb-3 grid grid-cols-2 rounded-full bg-secondary p-1 text-xs font-bold">{(["phone", "code"] as const).map((m) => <button type="button" key={m} onClick={() => { setOpenMode(m); setOpenError(""); }} className={`rounded-full py-2 ${openMode === m ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{m === "phone" ? "Phone number" : "Card code"}</button>)}</div>
+              {openMode === "phone" ? <div className="space-y-2">
+                <PhoneInput onChange={setLoginPhone} placeholder="Your phone number" />
+                <div className="flex gap-2"><input required inputMode="numeric" type="password" autoComplete="current-password" pattern="\d{4,6}" maxLength={6} value={loginPin} onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, ""))} className={`${inputClass} py-3 text-center font-mono tracking-[0.4em]`} placeholder="PIN" /><LoadingButton loading={opening} type="submit" className="shrink-0 px-6">Open</LoadingButton></div>
+              </div> : <div className="flex gap-2"><input aria-label="Card code" required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${inputClass} py-3 font-mono uppercase`} placeholder="GURU-XXXX-XXXX" /><button className="shrink-0 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground">Open</button></div>}
+              {openError && <p className="mt-2 rounded-xl bg-destructive/10 p-2.5 text-xs font-medium text-destructive">{openError}</p>}
+              <p className="mt-2 text-xs text-muted-foreground">Use the phone number you applied with, or just scan the QR on your card.</p>
             </form>
             <div className="mt-4 flex flex-wrap gap-3"><a href="#apply" className="btn-outline">New here? Apply for a card <ArrowRight className="h-4 w-4" /></a><a href="#tiers" className="text-sm font-bold text-muted-foreground underline-offset-4 hover:underline self-center">See member benefits</a></div>
             <p className="mt-5 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> PIN-protected balance. Not a bank card.</p>
@@ -69,7 +95,7 @@ export default function CardLanding() {
 
         <section id="tiers" className="mx-auto max-w-7xl px-5 py-20 md:px-[60px] md:py-28">
           <div className="mb-10 text-center"><p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-primary">Membership tiers</p><h2 className="mt-3 text-3xl font-extrabold tracking-tight md:text-5xl">The more you plan, the more you save.</h2><p className="mx-auto mt-4 max-w-xl text-muted-foreground">Your tier grows automatically with your approved total top-ups.</p></div>
-          <div className="grid gap-4 md:grid-cols-3">{tiers.map((tier, index) => <div key={tier.name} className={`rounded-[28px] border p-7 ${index === 2 ? "border-primary bg-pastel-orange" : "border-border bg-card"}`}><div className="flex items-center justify-between"><h3 className="text-xl font-extrabold">{tier.name}</h3>{index === 2 && <BadgeCheck className="h-6 w-6 text-primary" />}</div><p className="mt-7 font-mono text-5xl font-semibold tracking-[-0.06em] text-primary">{tier.discount}</p><p className="mt-1 text-sm font-bold">off member prices</p><div className="mt-7 border-t border-border pt-5"><p className="text-sm font-semibold">{tier.threshold}</p><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{tier.bonus}</p></div></div>)}</div>
+          <div className="grid gap-4 md:grid-cols-3">{tiers.map((tier, index) => <div key={tier.name} className={`rounded-[28px] border p-7 ${index === 2 ? "border-primary bg-pastel-orange" : "border-border bg-card"}`}><div className="flex items-center justify-between"><h3 className="text-xl font-extrabold">{tier.name}</h3>{index === 2 && <BadgeCheck className="h-6 w-6 text-primary" />}</div><p className="mt-7 font-mono text-5xl font-semibold tracking-[-0.06em] text-primary">{tier.discount}</p><p className="mt-1 text-sm font-bold">off member prices</p><div className="mt-7 border-t border-border pt-5"><p className="text-sm font-semibold">{tier.threshold === "SILVER" ? `${money(25000000)} total top-ups` : tier.threshold === "GOLD" ? `${money(100000000)} total top-ups` : tier.threshold}</p><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{tier.bonus}</p></div></div>)}</div>
         </section>
 
         <section id="apply" className="border-y border-border bg-secondary/60">
@@ -79,7 +105,7 @@ export default function CardLanding() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-xs font-bold text-foreground">Business name<input required minLength={2} maxLength={120} value={form.businessName} onChange={(e) => update("businessName", e.target.value)} className={`${inputClass} mt-2`} placeholder="Acme Ltd" /></label>
                 <label className="text-xs font-bold text-foreground">Contact name<input required minLength={2} maxLength={120} value={form.contactName} onChange={(e) => update("contactName", e.target.value)} className={`${inputClass} mt-2`} placeholder="Your full name" /></label>
-                <label className="text-xs font-bold text-foreground">Phone<input required type="tel" maxLength={30} value={form.phone} onChange={(e) => update("phone", e.target.value)} className={`${inputClass} mt-2`} placeholder="+234 800 000 0000" /></label>
+                <div className="text-xs font-bold text-foreground">Phone (used to open your card)<div className="mt-2"><PhoneInput onChange={(v) => update("phone", v)} placeholder="Phone number" /></div></div>
                 <label className="text-xs font-bold text-foreground">Email<input required type="email" maxLength={255} value={form.email} onChange={(e) => update("email", e.target.value)} className={`${inputClass} mt-2`} placeholder="you@business.com" /></label>
                 <label className="text-xs font-bold text-foreground sm:col-span-2">Choose a 4–6 digit PIN<input required inputMode="numeric" autoComplete="new-password" type="password" pattern="\d{4,6}" maxLength={6} value={form.pin} onChange={(e) => update("pin", e.target.value.replace(/\D/g, ""))} className={`${inputClass} mt-2 font-mono tracking-[0.4em]`} placeholder="••••••" /></label>
               </div>

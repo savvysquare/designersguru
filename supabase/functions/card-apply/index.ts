@@ -1,6 +1,6 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { corsHeaders, json, service } from "../_shared/card.ts";
+import { corsHeaders, json, normalisePhone, service } from "../_shared/card.ts";
 
 const ApplicationSchema = z.object({
   businessName: z.string().trim().min(2).max(120),
@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
     const { error } = await service().from("card_members").insert({
       business_name: input.businessName,
       contact_name: input.contactName,
-      phone: input.phone,
+      phone: normalisePhone(input.phone),
       email: input.email.toLowerCase(),
       pin_hash: pinHash,
     });

@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { RotateCcw, Wifi } from "lucide-react";
-import { formatNaira, type CardMember } from "@/lib/card";
+import { type CardMember } from "@/lib/card";
+import { money } from "@/lib/locale";
 
 type Member = Pick<CardMember, "business_name" | "card_code" | "tier">;
 
@@ -42,7 +43,7 @@ export function CardFront({ member, balance = 0, showBalance = true, print = fal
         {showBalance ? (
           <div>
             <p className="font-mono text-[2.2cqw] uppercase tracking-[0.2em] text-white/55">Available credit</p>
-            <p className="mt-[1cqw] font-mono text-[8.5cqw] font-semibold leading-none tracking-[-0.04em]">{formatNaira(balance)}</p>
+            <p className="mt-[1cqw] font-mono text-[8.5cqw] font-semibold leading-none tracking-[-0.04em]">{money(balance)}</p>
           </div>
         ) : <div />}
         <div className="flex items-end justify-between gap-[3cqw]">

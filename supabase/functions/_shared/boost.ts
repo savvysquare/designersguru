@@ -1,12 +1,6 @@
-import { service, sha256 } from "./card.ts";
+import { normalisePhone, service, sha256 } from "./card.ts";
+export { normalisePhone };
 
-/** Normalises Nigerian phone numbers to 234XXXXXXXXXX so the same person can't register twice. */
-export function normalisePhone(raw: string) {
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("0") && digits.length === 11) digits = `234${digits.slice(1)}`;
-  if (digits.length === 10 && !digits.startsWith("234")) digits = `234${digits}`;
-  return digits;
-}
 
 export async function promoterFromSession(token: string) {
   const db = service();

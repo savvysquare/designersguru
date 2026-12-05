@@ -3,8 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { Loader2, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { inputClass } from "@/components/card/CardUI";
+import { money, useCurrency } from "@/lib/locale";
 import {
-  ACTION_LABEL, NIGERIA_STATES, SCOPE_LABEL, naira, priceCampaign, scopeMultiplier,
+  ACTION_LABEL, NIGERIA_STATES, SCOPE_LABEL, priceCampaign, scopeMultiplier,
   type BoostAction, type BoostSettings, type PricingRow, type Scope,
 } from "@/lib/boost";
 
@@ -36,6 +37,7 @@ export function usePricing() {
 /** Live price calculator shared by the client page and the admin campaign builder. */
 export function BoostCalculator({ onChange, showSplit = false, initial }: { onChange?: (v: CalculatorValue) => void; showSplit?: boolean; initial?: Partial<Record<BoostAction, number>> }) {
   const { pricing, settings, error } = usePricing();
+  const { isNaira } = useCurrency();
   const [targets, setTargets] = useState<Partial<Record<BoostAction, number>>>(initial || { like: 200, comment: 30, share: 20 });
   const [scope, setScope] = useState<Scope>("general");
   const [state, setState] = useState("Osun");
@@ -76,7 +78,7 @@ export function BoostCalculator({ onChange, showSplit = false, initial }: { onCh
             <div key={p.action} className="flex items-center justify-between gap-3 border-b border-border p-4 last:border-0">
               <div className="min-w-0">
                 <p className="text-sm font-bold">{p.label}</p>
-                <p className="font-mono text-xs text-muted-foreground">{naira(each)} each</p>
+                <p className="font-mono text-xs text-muted-foreground">{money(each)} each</p>
               </div>
               <input type="number" min={0} step={10} inputMode="numeric" value={qty || ""} placeholder="0"
                 onChange={(e) => setTargets((t) => ({ ...t, [p.action]: Math.max(0, Math.min(100000, Number(e.target.value) || 0)) }))}
@@ -88,11 +90,12 @@ export function BoostCalculator({ onChange, showSplit = false, initial }: { onCh
 
       <div className="rounded-[22px] bg-foreground p-5 text-background">
         <div className="space-y-1.5 text-sm">
-          {Object.entries(quote.actions).map(([a, v]) => <div key={a} className="flex justify-between text-background/70"><span>{v!.target.toLocaleString()} × {ACTION_LABEL[a as BoostAction]}</span><span className="font-mono">{naira(v!.client * v!.target)}</span></div>)}
-          {quote.managementFee > 0 && <div className="flex justify-between text-background/70"><span>Setup & management (we post the links, pick comments, verify every action)</span><span className="shrink-0 pl-3 font-mono">{naira(quote.managementFee)}</span></div>}
+          {Object.entries(quote.actions).map(([a, v]) => <div key={a} className="flex justify-between text-background/70"><span>{v!.target.toLocaleString()} × {ACTION_LABEL[a as BoostAction]}</span><span className="font-mono">{money(v!.client * v!.target)}</span></div>)}
+          {quote.managementFee > 0 && <div className="flex justify-between text-background/70"><span>Setup & management (we post the links, pick comments, verify every action)</span><span className="shrink-0 pl-3 font-mono">{money(quote.managementFee)}</span></div>}
         </div>
-        <div className="mt-4 flex items-end justify-between border-t border-background/15 pt-4"><span className="text-sm font-bold">Total</span><span className="font-mono text-3xl font-semibold tracking-tight">{naira(quote.total)}</span></div>
-        {showSplit && quote.total > 0 && <div className="mt-3 grid grid-cols-2 gap-2 text-xs"><div className="rounded-xl bg-background/10 p-2.5">Promoters earn<br /><span className="font-mono text-sm font-semibold">{naira(quote.promoterTotal)}</span></div><div className="rounded-xl bg-background/10 p-2.5">Guru keeps<br /><span className="font-mono text-sm font-semibold">{naira(quote.guruTotal)}</span> ({Math.round((quote.guruTotal / quote.total) * 100)}%)</div></div>}
+        <div className="mt-4 flex items-end justify-between border-t border-background/15 pt-4"><span className="text-sm font-bold">Total</span><span className="font-mono text-3xl font-semibold tracking-tight">{money(quote.total)}</span></div>
+        {!isNaira && <p className="mt-1 text-right text-[11px] text-background/55">Billed in naira: {money(quote.total, { forceNaira: true })}</p>}
+        {showSplit && quote.total > 0 && <div className="mt-3 grid grid-cols-2 gap-2 text-xs"><div className="rounded-xl bg-background/10 p-2.5">Promoters earn<br /><span className="font-mono text-sm font-semibold">{money(quote.promoterTotal)}</span></div><div className="rounded-xl bg-background/10 p-2.5">Guru keeps<br /><span className="font-mono text-sm font-semibold">{money(quote.guruTotal)}</span> ({Math.round((quote.guruTotal / quote.total) * 100)}%)</div></div>}
       </div>
     </div>
   );

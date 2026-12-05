@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { ArrowRight, BadgeCheck, MapPin, MessageCircle, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { CardHeader, inputClass } from "@/components/card/CardUI";
+import { CurrencySwitcher } from "@/components/LocaleControls";
+import { money, useCurrency } from "@/lib/locale";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
-import { ACTION_LABEL, naira, PLATFORM_LABEL, SCOPE_LABEL, type BoostAction, type Platform } from "@/lib/boost";
+import { ACTION_LABEL, PLATFORM_LABEL, SCOPE_LABEL, type BoostAction, type Platform } from "@/lib/boost";
 
 const WHATSAPP = "2349061989669";
 
@@ -15,6 +17,7 @@ const PACKS: { name: string; blurb: string; targets: Partial<Record<BoostAction,
 export default function Boost() {
   const [calc, setCalc] = useState<CalculatorValue | null>(null);
   const [pack, setPack] = useState(0);
+  useCurrency();
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState<Platform>("instagram");
   const [link, setLink] = useState("");
@@ -27,20 +30,20 @@ export default function Boost() {
     const text = [
       "Hello Guru Designers, I want a Guru Boost campaign.",
       `Business: ${name}`, `Platform: ${PLATFORM_LABEL[platform]}`, link ? `Post link: ${link}` : "Post link: (I'll send it)",
-      `Location: ${where}`, ...lines, `Quoted total: ${naira(calc.quote.total)}`,
+      `Location: ${where}`, ...lines, `Quoted total: ${money(calc.quote.total, { forceNaira: true })}`,
     ].join("\n");
     window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   }
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader home="/boost" eyebrow="Boost" action={<a href="/earn" className="rounded-full border border-border bg-card px-4 py-2 text-xs font-bold">Earn as a promoter</a>} />
+      <CardHeader home="/boost" eyebrow="Boost" action={<div className="flex items-center gap-2"><CurrencySwitcher /><a href="/earn" className="hidden rounded-full border border-border bg-card px-4 py-2 text-xs font-bold sm:block">Earn as a promoter</a></div>} />
       <main className="mx-auto max-w-6xl px-5 py-10 md:px-[60px] md:py-16">
         <div className="grid gap-10 lg:grid-cols-[1fr_440px] lg:items-start">
           <div>
             <div className="tag-label mb-5 bg-pastel-orange text-primary"><Sparkles className="mr-1.5 h-3.5 w-3.5" /> Guru Boost</div>
             <h1 className="text-[40px] font-black leading-[1.03] tracking-[-0.04em] sm:text-6xl">Your post deserves<br /><span className="text-primary">a crowd.</span><br />We bring real people.</h1>
-            <p className="mt-5 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Stop posting to silence. Send us one link and real Nigerians — in your city if you want — like, follow, comment and share it. From <strong className="text-foreground">₦20 per real like</strong>. No bots, no setup fee, and every single action checked before it counts.</p>
+            <p className="mt-5 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Stop posting to silence. Send us one link and real Nigerians — in your city if you want — like, follow, comment and share it. From <strong className="text-foreground">{money(2000)} per real like</strong>. No bots, no setup fee, and every single action checked before it counts.</p>
             <div className="mt-6 flex flex-wrap gap-2 text-xs font-bold">{["✓ Real, verified people", "✓ No setup fee", "✓ Target your own town", "✓ Live progress link", "✓ Unfilled actions refunded as credit"].map((t) => <span key={t} className="rounded-full bg-secondary px-3 py-1.5">{t}</span>)}</div>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               {[
@@ -53,7 +56,7 @@ export default function Boost() {
             <div className="mt-8 overflow-hidden rounded-[22px] border border-border bg-card">
               <div className="grid grid-cols-3 border-b border-border bg-secondary/60 p-3 text-xs font-bold"><span>Per real action</span><span>Typical "real" sellers</span><span className="text-primary">Guru Boost</span></div>
               {[["Like", "₦35–45", "₦20"], ["Follow", "₦25–40", "₦25"], ["Comment", "₦35–45", "₦35"], ["Setup fee", "Often charged", "₦0"], ["Target your town", "Rarely", "Yes"], ["Proof for every action", "Rarely", "Yes"]].map(([a, b, c]) => <div key={a} className="grid grid-cols-3 border-b border-border p-3 text-sm last:border-0"><span className="font-bold">{a}</span><span className="text-muted-foreground">{b}</span><span className="font-bold text-primary">{c}</span></div>)}
-              <p className="p-3 text-[11px] text-muted-foreground">Market rates checked December 2026. Bot panels are cheaper — and can get your page flagged. We only use real people.</p>
+              <p className="p-3 text-[11px] text-muted-foreground">Nigerian market rates in naira, checked December 2026. Bot panels are cheaper — and can get your page flagged. We only use real people.</p>
             </div>
             <div className="mt-6 rounded-[22px] bg-pastel-sand p-5 text-sm leading-relaxed text-foreground/75">
               <p className="font-extrabold text-foreground">Fair by design</p>

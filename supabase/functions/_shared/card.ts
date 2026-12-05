@@ -54,3 +54,11 @@ export function randomSessionToken() {
   bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
+
+/** International digits without "+". Accepts "+234 814…", "0814…" (Nigeria), "2348…", "+1 416…". */
+export function normalisePhone(raw: string) {
+  let digits = String(raw || "").replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("0") && digits.length === 11) digits = `234${digits.slice(1)}`; // Nigerian local format
+  return digits;
+}

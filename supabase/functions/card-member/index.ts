@@ -1,8 +1,8 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { corsHeaders, json, memberFromSession, randomSessionToken, service, sha256 } from "../_shared/card.ts";
+import { corsHeaders, json, memberFromSession, normalisePhone, randomSessionToken, service, sha256 } from "../_shared/card.ts";
 
-const UnlockSchema = z.object({ code: z.string().trim().min(4).max(30), pin: z.string().regex(/^\d{4,6}$/) });
+const UnlockSchema = z.object({ code: z.string().trim().min(4).max(30).optional(), phone: z.string().trim().min(7).max(25).optional(), pin: z.string().regex(/^\d{4,6}$/) }).refine((v) => v.code || v.phone);
 const SessionSchema = z.object({ session: z.string().min(20).max(200) });
 const FundSchema = SessionSchema.extend({
   amountKobo: z.number().int().min(10000).max(100000000000),
@@ -18,16 +18,31 @@ const CounterSchema = SessionSchema.extend({ amountKobo: z.number().int().min(10
 
 async function unlock(body: unknown) {
   const parsed = UnlockSchema.safeParse(body);
-  if (!parsed.success) return json({ error: "Enter your card code and 4–6 digit PIN." }, 400);
-  const { code, pin } = parsed.data;
+  if (!parsed.success) return json({ error: "Enter your phone number (or card code) and your 4–6 digit PIN." }, 400);
+  const { code, phone, pin } = parsed.data;
   const db = service();
-  const cleanCode = code.toUpperCase().replace(/\s+/g, "");
-  const { data: member, error: lookupError } = await db.from("card_members").select("id, pin_hash, status, failed_pin_attempts, pin_locked_until").eq("card_code", cleanCode).maybeSingle();
-  if (lookupError) {
-    console.error("card-member unlock lookup", lookupError.message);
-    return json({ error: `We couldn't check this card right now (${lookupError.message}). Please try again.` }, 500);
+  type Row = { id: string; pin_hash: string; status: string; failed_pin_attempts: number; pin_locked_until: string | null; card_code: string | null };
+  let member: Row | null = null;
+  if (code) {
+    const cleanCode = code.toUpperCase().replace(/\s+/g, "");
+    const { data, error } = await db.from("card_members").select("id, pin_hash, status, failed_pin_attempts, pin_locked_until, card_code").eq("card_code", cleanCode).maybeSingle();
+    if (error) return json({ error: `We couldn't check this card right now (${error.message}). Please try again.` }, 500);
+    if (!data) return json({ error: `No card found with code ${cleanCode}. Check the code on your card.` }, 404);
+    member = data as Row;
+  } else {
+    const intl = normalisePhone(phone!);
+    const { data, error } = await db.from("card_members").select("id, pin_hash, status, failed_pin_attempts, pin_locked_until, card_code").eq("phone", intl).neq("status", "rejected").order("created_at", { ascending: false });
+    if (error) return json({ error: `We couldn't check this card right now (${error.message}). Please try again.` }, 500);
+    const rows = (data || []) as Row[];
+    if (!rows.length) return json({ error: "No Guru Card is registered to this phone number. Check the country code, or apply for a card." }, 404);
+    // If one phone holds several cards, unlock the one whose PIN matches.
+    const active = rows.filter((r) => r.status === "active");
+    if (!active.length) member = rows[0];
+    else {
+      for (const r of active) { if (await bcrypt.compare(pin, r.pin_hash)) { member = r; break; } }
+      member ||= active[0];
+    }
   }
-  if (!member) return json({ error: `No active card found with code ${cleanCode}. Check the code on your card.` }, 404);
   if (member.status !== "active") return json({ error: member.status === "frozen" ? "This card is frozen. Contact Guru Designers." : "This card is not active yet." }, 403);
   if (member.pin_locked_until && new Date(member.pin_locked_until) > new Date()) {
     return json({ error: "Too many incorrect attempts. Try again in 15 minutes.", lockedUntil: member.pin_locked_until }, 429);
@@ -46,7 +61,7 @@ async function unlock(body: unknown) {
   const session = randomSessionToken();
   const { error } = await db.from("card_sessions").insert({ member_id: member.id, token_hash: await sha256(session), expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString() });
   if (error) throw error;
-  return json({ session, expiresIn: 7200 });
+  return json({ session, expiresIn: 7200, code: member.card_code });
 }
 
 async function dashboard(body: unknown) {

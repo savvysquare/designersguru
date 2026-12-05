@@ -5,6 +5,7 @@ import {
   MessageSquare, Share2, User, UserPlus, Wallet, XCircle,
 } from "lucide-react";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
+import { PhoneInput } from "@/components/LocaleControls";
 import {
   ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction,
   type BoostAction, type PromoterDashboard, type Task,
@@ -103,7 +104,7 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
         </div>
         <form onSubmit={submit} className="mt-4 space-y-3 rounded-[26px] border border-border bg-card p-5">
           {mode === "join" && <input required minLength={2} value={f.fullName} onChange={set("fullName")} className={inputClass} placeholder="Full name" />}
-          <input required type="tel" value={f.phone} onChange={set("phone")} className={inputClass} placeholder="Phone number (WhatsApp)" />
+          <PhoneInput onChange={(v) => setF((x) => ({ ...x, phone: v }))} placeholder="Phone number (WhatsApp)" />
           {mode === "join" && <>
             <input type="email" value={f.email} onChange={set("email")} className={inputClass} placeholder="Email (optional)" />
             <p className="pt-1 text-xs font-bold">Where are you? <span className="font-medium text-muted-foreground">— you'll see tasks for this area</span></p>

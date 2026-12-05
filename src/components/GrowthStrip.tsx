@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { ArrowRight, CreditCard, Megaphone, Smartphone } from "lucide-react";
+import { money, useCurrency } from "@/lib/locale";
 
 const offers = [
   {
@@ -14,7 +15,7 @@ const offers = [
   {
     icon: Megaphone,
     tag: "Guru Boost",
-    title: "Put real people on your next post — from ₦20 a like.",
+    title: "LIKE_TITLE",
     body: "Real Nigerians in your city like, comment and share your post. Every action is checked before it counts. First campaign is half price.",
     cta: "See my price",
     href: "/boost",
@@ -22,7 +23,9 @@ const offers = [
   },
 ];
 
-const GrowthStrip = () => (
+const GrowthStrip = () => {
+  useCurrency();
+  return (
   <section className="px-6 py-12 md:px-[60px]">
     <div className="mx-auto max-w-7xl">
       <div className="grid gap-6 md:grid-cols-2">
@@ -37,7 +40,7 @@ const GrowthStrip = () => (
             className={`crescent-card group flex flex-col ${o.bg}`}
           >
             <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest opacity-70"><o.icon className="h-4 w-4" /> {o.tag}</div>
-            <h3 className="mt-5 text-2xl font-bold leading-snug md:text-3xl">{o.title}</h3>
+            <h3 className="mt-5 text-2xl font-bold leading-snug md:text-3xl">{o.title === "LIKE_TITLE" ? `Put real people on your next post — from ${money(2000)} a like.` : o.title}</h3>
             <p className="mt-3 flex-grow text-base font-medium leading-relaxed opacity-75">{o.body}</p>
             <span className="mt-8 inline-flex w-fit items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-bold text-primary-foreground transition-transform group-hover:translate-x-1">{o.cta} <ArrowRight className="h-4 w-4" /></span>
           </motion.a>
@@ -48,6 +51,7 @@ const GrowthStrip = () => (
       </a>
     </div>
   </section>
-);
+  );
+};
 
 export default GrowthStrip;
