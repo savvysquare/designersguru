@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  ArrowRight, Banknote, CheckCircle2, Crown, MessageCircle, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
+  ArrowRight, Banknote, CheckCircle2, Crown, MessageCircle, Star, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
   MessageSquare, Share2, User, UserPlus, Wallet, XCircle,
 } from "lucide-react";
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { PhoneInput } from "@/components/LocaleControls";
 import {
-  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, registeredHandle, taskCode, VERIFIED_PLATFORMS, whatsappAlertsUrl,
+  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, registeredHandle, taskCode, TIER_LABEL, TIER_RANGE, tierFromFollowers, VERIFIED_PLATFORMS, whatsappAlertsUrl, type Tier,
   type BoostAction, type PromoterDashboard, type Task,
 } from "@/lib/boost";
 
 const KEY = "guru-boost-session";
-const ACTION_ICON: Record<BoostAction, typeof Heart> = { like: Heart, follow: UserPlus, comment: MessageSquare, share: Share2 };
+const ACTION_ICON: Record<BoostAction, typeof Heart> = { like: Heart, follow: UserPlus, comment: MessageSquare, share: Share2, mega_share: Star };
 const err = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 const getSession = () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } };
 const setStored = (v: string) => { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch { /* private mode */ } };
@@ -54,6 +54,7 @@ export default function Earn() {
       <CardHeader home="/earn" eyebrow="Earn" action={<button onClick={logout} aria-label="Sign out" className={headerButton}><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>} />
       <main className="mx-auto max-w-3xl px-5 py-6">
         <div className="rounded-[26px] bg-foreground p-5 text-background">
+          {data.promoter.influence_status === "verified" && data.promoter.influence_tier && data.promoter.influence_tier !== "standard" && <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 to-yellow-500 px-2.5 py-1 text-[11px] font-extrabold text-black"><Star className="h-3 w-3" /> {TIER_LABEL[data.promoter.influence_tier]} promoter</span>}
           <p className="text-sm text-background/70">Hi {data.promoter.full_name.split(" ")[0]} · <MapPin className="inline h-3.5 w-3.5" /> {data.promoter.city}, {data.promoter.state}</p>
           <div className="mt-3 flex items-end justify-between gap-3">
             <div><p className="font-mono text-[10px] uppercase tracking-[0.2em] text-background/55">Available to withdraw</p><p className="mt-1 font-mono text-4xl font-semibold tracking-tight">{naira(data.balance)}</p></div>
@@ -267,7 +268,7 @@ function WalletPanel({ data, session, onDone }: { data: PromoterDashboard; sessi
 /* ---------- Profile ---------- */
 function ProfilePanel({ data, session, onDone }: { data: PromoterDashboard; session: string; onDone: () => void }) {
   const p = data.promoter;
-  const [f, setF] = useState({ state: p.state, city: p.city, instagram: p.instagram || "", facebook: p.facebook || "", tiktok: p.tiktok || "", xHandle: p.x_handle || "", bankName: p.bank_name || "", accountNumber: p.account_number || "", accountName: p.account_name || "" });
+  const [f, setF] = useState({ state: p.state, city: p.city, instagram: p.instagram || "", facebook: p.facebook || "", tiktok: p.tiktok || "", xHandle: p.x_handle || "", youtube: p.youtube || "", bankName: p.bank_name || "", accountNumber: p.account_number || "", accountName: p.account_name || "" });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   async function save(event: React.FormEvent) {
@@ -275,23 +276,27 @@ function ProfilePanel({ data, session, onDone }: { data: PromoterDashboard; sess
     try {
       const payload: Record<string, string> = { ...f };
       for (const k of ["bankName", "accountNumber", "accountName"]) if (!payload[k]) delete payload[k];
+      if (!("youtube" in p)) delete payload.youtube;
       await promoterAction("update-profile", { session, ...payload }); toast.success("Profile saved"); onDone();
     } catch (e) { toast.error(err(e)); }
     finally { setBusy(false); }
   }
   return (
+    <div className="space-y-5">
+    {"influence_status" in p && <InfluencePanel data={data} session={session} onDone={onDone} />}
     <form onSubmit={save} className="space-y-3 rounded-[24px] border border-border bg-card p-5">
       <p className="font-extrabold">{p.full_name}</p><p className="-mt-2 text-sm text-muted-foreground">{p.phone}</p>
       <p className="pt-2 text-xs font-bold">Location</p>
       <div className="grid grid-cols-2 gap-2"><select value={f.state} onChange={set("state")} className={inputClass}>{NIGERIA_STATES.map((s) => <option key={s}>{s}</option>)}</select><input required value={f.city} onChange={set("city")} className={inputClass} placeholder="City / town" /></div>
       <p className="pt-2 text-xs font-bold">Accounts you engage from <span className="font-medium text-muted-foreground">— every task on that platform must come from this account</span></p>
-      <div className="grid grid-cols-2 gap-2"><input value={f.instagram} onChange={set("instagram")} className={inputClass} placeholder="Instagram @" /><input value={f.facebook} onChange={set("facebook")} className={inputClass} placeholder="Facebook" /><input value={f.tiktok} onChange={set("tiktok")} className={inputClass} placeholder="TikTok @" /><input value={f.xHandle} onChange={set("xHandle")} className={inputClass} placeholder="X @" /></div>
+      <div className="grid grid-cols-2 gap-2"><input value={f.instagram} onChange={set("instagram")} className={inputClass} placeholder="Instagram @" /><input value={f.facebook} onChange={set("facebook")} className={inputClass} placeholder="Facebook" /><input value={f.tiktok} onChange={set("tiktok")} className={inputClass} placeholder="TikTok @" /><input value={f.xHandle} onChange={set("xHandle")} className={inputClass} placeholder="X @" />{"youtube" in p && <input value={f.youtube} onChange={set("youtube")} className={`${inputClass} col-span-2`} placeholder="YouTube channel @" />}</div>
       <p className="pt-2 text-xs font-bold">Bank for withdrawals</p>
       <input value={f.bankName} onChange={set("bankName")} className={inputClass} placeholder="Bank (e.g. Moniepoint, OPay, GTBank)" />
       <div className="grid grid-cols-2 gap-2"><input inputMode="numeric" pattern="\d{10}" maxLength={10} value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value.replace(/\D/g, "") })} className={`${inputClass} font-mono`} placeholder="Account number" /><input value={f.accountName} onChange={set("accountName")} className={inputClass} placeholder="Account name" /></div>
       <p className="text-[11px] text-muted-foreground">The account name must match your name, or payouts may be held.</p>
       <LoadingButton loading={busy} type="submit" className="w-full">Save</LoadingButton>
     </form>
+    </div>
   );
 }
 
@@ -372,5 +377,45 @@ function QuickList({ tasks, onUpload }: { tasks: Task[]; onUpload: (id: string) 
         </section>
       ))}
     </div>
+  );
+}
+
+/* ---------- Influence: verified follower tiers ---------- */
+const INFLUENCE_PLATFORMS = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["facebook", "Facebook"], ["x", "X"], ["youtube", "YouTube"]] as const;
+function InfluencePanel({ data, session, onDone }: { data: PromoterDashboard; session: string; onDone: () => void }) {
+  const p = data.promoter;
+  const status = p.influence_status || "none";
+  const tier: Tier = p.influence_tier || "standard";
+  const [followers, setFollowers] = useState<Record<string, string>>(() => Object.fromEntries(INFLUENCE_PLATFORMS.map(([k]) => [k, p.followers?.[k] ? String(p.followers[k]) : ""])));
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const counts = Object.fromEntries(Object.entries(followers).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Math.round(Number(v))]));
+  const suggested = tierFromFollowers(counts);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!Object.keys(counts).length) return toast.error("Enter your follower count on at least one platform.");
+    if (!files.length) return toast.error("Add a screenshot of your profile showing your followers.");
+    setBusy(true);
+    try {
+      const proofs = await Promise.all(files.slice(0, 3).map((f) => compressScreenshot(f, 1400, 0.75)));
+      const r = await promoterAction<{ message: string }>("request-influence", { session, followers: counts, proofs });
+      toast.success(r.message); setFiles([]); onDone();
+    } catch (e) { toast.error(err(e)); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-[24px] border border-amber-300/60 bg-gradient-to-br from-amber-50 to-card p-5">
+      <p className="flex items-center gap-2 font-extrabold"><Star className="h-5 w-5 text-amber-500" /> Your influence</p>
+      {status === "verified" ? <p className="text-sm">Verified as <strong>{TIER_LABEL[tier]}</strong> ({TIER_RANGE[tier]}).{(tier === "mega" || tier === "star") ? " You get Mega share tasks, first pick on every task and priority for paid influencer deals." : " Reach 10k followers on any platform to unlock Mega share tasks."}</p>
+        : status === "pending" ? <p className="text-sm">Your follower check is <strong>being reviewed</strong>. We usually finish within 24 hours.</p>
+        : <p className="text-sm text-muted-foreground">Big accounts earn more. Verify your followers to unlock <strong className="text-foreground">Mega shares — {naira(400000)} each</strong> (10k+ followers), first pick on every task, and priority for paid influencer deals.</p>}
+      {status === "rejected" && p.influence_note && <p className="rounded-xl bg-destructive/10 p-2.5 text-xs text-destructive">{p.influence_note}</p>}
+      {status !== "pending" && <>
+        <div className="grid grid-cols-2 gap-2">{INFLUENCE_PLATFORMS.map(([k, label]) => <label key={k} className="text-[11px] font-bold">{label} followers<input type="number" min="0" inputMode="numeric" value={followers[k]} onChange={(e) => setFollowers({ ...followers, [k]: e.target.value })} className={`${inputClass} mt-1 font-mono`} placeholder="0" /></label>)}</div>
+        <label className="block text-[11px] font-bold">Profile screenshots (1–3) showing your follower count<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, 3))} className={`${inputClass} mt-1 file:mr-3 file:rounded-full file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-bold`} /></label>
+        {Object.keys(counts).length > 0 && <p className="text-xs text-muted-foreground">Expected tier: <strong className="text-foreground">{TIER_LABEL[suggested]}</strong> ({TIER_RANGE[suggested]}). We check the accounts match the ones in your profile.</p>}
+        <LoadingButton loading={busy} type="submit" className="w-full">{status === "verified" ? "Update my followers" : "Verify my influence"}</LoadingButton>
+      </>}
+    </form>
   );
 }

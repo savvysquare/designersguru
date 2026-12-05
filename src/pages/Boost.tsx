@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, BadgeCheck, Crown, MapPin, MessageCircle, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, Crown, Star, MapPin, MessageCircle, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
 import { CardHeader, headerButton, inputClass } from "@/components/card/CardUI";
 import { CurrencySwitcher } from "@/components/LocaleControls";
 import { money, useCurrency } from "@/lib/locale";
@@ -56,6 +56,7 @@ export default function Boost() {
                 { icon: Users, t: "Real people, not bots", c: "Every promoter is registered with a real phone number and real accounts. One action per person per post." },
                 { icon: BadgeCheck, t: "Pay for what's proven", c: "Each like, comment and share comes with screenshot proof that we check. Anything we can't deliver comes back to you as credit." },
                 { icon: ShieldCheck, t: "Done for you, today", c: "Send the link on WhatsApp. We write the comment ideas, launch the task and send you a live progress page — usually the same day." },
+                { icon: Star, t: "Mega shares from big accounts", c: "Add shares from verified promoters with 10,000+ real followers. One Mega share can put your post in front of more people than hundreds of likes." },
                 { icon: Crown, t: "Regulars go first", c: "After your second campaign you're a Regular: your posts are launched first and shown to promoters before anyone else's." },
               ].map((f) => <div key={f.t} className="rounded-[22px] border border-border bg-card p-5"><f.icon className="h-5 w-5 text-primary" /><p className="mt-3 font-extrabold">{f.t}</p><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{f.c}</p></div>)}
             </div>

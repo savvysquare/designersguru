@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export type BoostAction = "like" | "follow" | "comment" | "share";
+export type BoostAction = "like" | "follow" | "comment" | "share" | "mega_share";
 export type Scope = "general" | "state" | "city";
 export type Platform = "facebook" | "instagram" | "tiktok" | "x" | "youtube" | "other";
 
@@ -19,7 +19,16 @@ export type Promoter = {
   id: string; full_name: string; phone: string; email: string | null; state: string; city: string;
   facebook: string | null; instagram: string | null; tiktok: string | null; x_handle: string | null;
   bank_name: string | null; account_number: string | null; account_name: string | null; status: "active" | "suspended"; created_at: string;
+  youtube?: string | null; followers?: Partial<Record<string, number>>; influence_status?: "none" | "pending" | "verified" | "rejected";
+  influence_tier?: Tier; influence_note?: string | null;
 };
+export type Tier = "standard" | "rising" | "mega" | "star";
+export const TIER_LABEL: Record<Tier, string> = { standard: "Standard", rising: "Rising", mega: "Mega", star: "Star" };
+export const TIER_RANGE: Record<Tier, string> = { standard: "under 1k followers", rising: "1k–10k followers", mega: "10k–100k followers", star: "100k+ followers" };
+export function tierFromFollowers(followers: Partial<Record<string, number>>): Tier {
+  const top = Math.max(0, ...Object.values(followers).map((n) => Number(n) || 0));
+  return top >= 100_000 ? "star" : top >= 10_000 ? "mega" : top >= 1_000 ? "rising" : "standard";
+}
 
 export type Submission = {
   id: string; campaign_id: string; promoter_id: string; action: BoostAction; handle_used: string; comment_text: string | null;
@@ -43,7 +52,7 @@ export type PromoterDashboard = {
   promoter: Promoter; balance: number; pending: number; lifetime: number; tasks: Task[];
   submissions: (Submission & { campaign_title: string })[]; ledger: LedgerRow[]; withdrawals: Withdrawal[]; settings: BoostSettings;
   card: { id: string; card_code: string | null; tier: string; status: string } | null;
-  standing?: { regular: boolean; approved30: number; needed: number };
+  standing?: { regular: boolean; approved30: number; needed: number; megaEligible?: boolean; tier?: Tier; influenceStatus?: string };
 };
 
 /** Guru Earn WhatsApp channel. Paste the channel's invite link here (WhatsApp → Updates → your channel → Share link). */
@@ -58,21 +67,21 @@ export const taskCode = (id: string) => `#${id.replace(/-/g, "").slice(0, 4).toU
 export const proofLink = (id: string, origin = window.location.origin) => `${origin}/earn?task=${id}`;
 
 /** Platforms where promoters register an account (and must use it for tasks). */
-export const VERIFIED_PLATFORMS = ["instagram", "facebook", "tiktok", "x"] as const;
+export const VERIFIED_PLATFORMS = ["instagram", "facebook", "tiktok", "x", "youtube"] as const;
 export const cleanHandle = (h: string | null | undefined) => String(h || "").trim().replace(/^@+/, "").replace(/^https?:\/\/(www\.)?[^/]+\//i, "").replace(/\/+$/, "");
-export function registeredHandle(p: Pick<Promoter, "instagram" | "facebook" | "tiktok" | "x_handle">, platform: Platform) {
-  const v = platform === "instagram" ? p.instagram : platform === "facebook" ? p.facebook : platform === "tiktok" ? p.tiktok : platform === "x" ? p.x_handle : null;
+export function registeredHandle(p: Pick<Promoter, "instagram" | "facebook" | "tiktok" | "x_handle" | "youtube">, platform: Platform) {
+  const v = platform === "instagram" ? p.instagram : platform === "facebook" ? p.facebook : platform === "tiktok" ? p.tiktok : platform === "x" ? p.x_handle : platform === "youtube" ? p.youtube : null;
   return cleanHandle(v);
 }
 export function profileUrl(platform: Platform, handle: string) {
   const h = encodeURIComponent(cleanHandle(handle));
   if (!h) return null;
-  return platform === "instagram" ? `https://instagram.com/${h}` : platform === "tiktok" ? `https://www.tiktok.com/@${h}` : platform === "x" ? `https://x.com/${h}`
+  return platform === "instagram" ? `https://instagram.com/${h}` : platform === "tiktok" ? `https://www.tiktok.com/@${h}` : platform === "x" ? `https://x.com/${h}` : platform === "youtube" ? `https://www.youtube.com/@${h}`
     : platform === "facebook" ? `https://www.facebook.com/search/top?q=${h}` : null;
 }
 
 export const ACTIONS: BoostAction[] = ["like", "follow", "comment", "share"];
-export const ACTION_LABEL: Record<BoostAction, string> = { like: "Like", follow: "Follow", comment: "Comment", share: "Share" };
+export const ACTION_LABEL: Record<BoostAction, string> = { like: "Like", follow: "Follow", comment: "Comment", share: "Share", mega_share: "Mega share" };
 export const PLATFORM_LABEL: Record<Platform, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", x: "X (Twitter)", youtube: "YouTube", other: "Other" };
 export const SCOPE_LABEL: Record<Scope, string> = { general: "All of Nigeria", state: "One state", city: "One city / town" };
 

@@ -22,7 +22,7 @@ const BoostSchema = SessionSchema.extend({
   scope: z.enum(["general", "state", "city"]),
   state: z.string().trim().max(40).optional(),
   city: z.string().trim().max(60).optional(),
-  targets: z.record(z.enum(["like", "follow", "comment", "share"]), z.number().int().min(0).max(100000)),
+  targets: z.record(z.enum(["like", "follow", "comment", "share", "mega_share"]), z.number().int().min(0).max(100000)),
   notes: z.string().trim().max(500).optional(),
 });
 const CounterSchema = SessionSchema.extend({ amountKobo: z.number().int().min(100).max(100000000000), note: z.string().trim().max(300).optional() });

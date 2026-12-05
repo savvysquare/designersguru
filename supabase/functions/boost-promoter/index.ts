@@ -1,7 +1,7 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { corsHeaders, json, randomCardCode, randomSessionToken, service, sha256 } from "../_shared/card.ts";
-import { isTrusted, maybeWelcomeBonus, normalisePhone, promoterFromSession, promoterStanding, regularClientKeys, slotLimit, uploadProof } from "../_shared/boost.ts";
+import { isTrusted, maybeWelcomeBonus, normalisePhone, promoterFromSession, promoterStanding, regularClientKeys, slotLimit, tierFromFollowers, uploadProof } from "../_shared/boost.ts";
 
 const Pin = z.string().regex(/^\d{4,6}$/);
 const Handle = z.string().trim().max(80).optional().nullable();
@@ -19,7 +19,7 @@ const SessionSchema = z.object({ session: z.string().min(20).max(200) });
 const ProofSchema = z.object({ name: z.string().max(160), type: z.string().max(40), data: z.string().max(7_100_000) }).optional();
 const SubmitSchema = SessionSchema.extend({
   campaignId: z.string().uuid(),
-  action: z.enum(["like", "follow", "comment", "share"]),
+  action: z.enum(["like", "follow", "comment", "share", "mega_share"]),
   handle: z.string().trim().min(2).max(80),
   comment: z.string().trim().max(500).optional(),
   proof: ProofSchema,
@@ -27,7 +27,7 @@ const SubmitSchema = SessionSchema.extend({
 const ProfileSchema = SessionSchema.extend({
   city: z.string().trim().min(2).max(60).optional(),
   state: z.string().trim().min(2).max(40).optional(),
-  facebook: Handle, instagram: Handle, tiktok: Handle, xHandle: Handle,
+  facebook: Handle, instagram: Handle, tiktok: Handle, xHandle: Handle, youtube: Handle,
   bankName: z.string().trim().min(2).max(80).optional(),
   accountNumber: z.string().trim().regex(/^\d{10}$/, "Account number must be 10 digits").optional(),
   accountName: z.string().trim().min(2).max(120).optional(),
@@ -84,7 +84,7 @@ async function dashboard(body: unknown) {
   if (!parsed.success) return json({ error: "Your session has expired. Sign in again." }, 401);
   const { db, promoterId } = await promoterFromSession(parsed.data.session);
   const [promoter, ledger, subs, withdrawals, campaigns, settings] = await Promise.all([
-    db.from("boost_promoters").select(PROMOTER_COLUMNS).eq("id", promoterId).single(),
+    db.from("boost_promoters").select("*").eq("id", promoterId).single(),
     db.from("boost_ledger").select("id,type,amount,reference,note,created_at").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(200),
     db.from("boost_submissions").select("id,campaign_id,promoter_id,action,handle_used,comment_text,proof_path,payout,status,review_note,created_at,campaign:boost_campaigns(title)").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(200),
     db.from("boost_withdrawals").select("*").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(50),
@@ -92,7 +92,7 @@ async function dashboard(body: unknown) {
     db.from("boost_settings").select("state_multiplier,city_multiplier,management_fee,transfer_fee,daily_task_cap,card_transfer_bonus").eq("id", true).single(),
   ]);
   for (const r of [promoter, ledger, subs, withdrawals, campaigns, settings]) if (r.error) throw r.error;
-  const me = promoter.data!;
+  const { pin_hash: _ph, failed_pin_attempts: _fa, pin_locked_until: _pl, ...me } = promoter.data as Record<string, any>;
   const eligible = (campaigns.data || []).filter((c) => {
     if (c.ends_at && new Date(c.ends_at) < new Date()) return false;
     if (c.scope === "general") return true;
@@ -114,7 +114,7 @@ async function dashboard(body: unknown) {
     priority: regularClients.has(c.client_member_id || "") || regularClients.has(c.client_phone || ""),
     id: c.id, title: c.title, platform: c.platform, post_url: c.post_url, instructions: c.instructions, suggested_comments: c.suggested_comments || [],
     scope: c.scope, target_state: c.target_state, target_city: c.target_city, ends_at: c.ends_at,
-    slots: Object.entries(c.actions as Record<string, { target: number; pay: number }>).map(([action, a]) => ({
+    slots: Object.entries(c.actions as Record<string, { target: number; pay: number }>).filter(([action]) => action !== "mega_share" || standing.megaEligible).map(([action, a]) => ({
       action, pay: a.pay, remaining: Math.max(0, slotLimit(a.target, standing.regular) - (used[`${c.id}:${action}`] || 0)),
       reservedLeft: Math.max(0, a.target - Math.max(used[`${c.id}:${action}`] || 0, slotLimit(a.target, false))),
       done: mine.has(`${c.id}:${action}`), status: mine.get(`${c.id}:${action}`),
@@ -214,6 +214,24 @@ async function moveToCard(body: unknown) {
   return json({ ...data, created, card_code: card.card_code }, 201);
 }
 
+const InfluenceSchema = SessionSchema.extend({
+  followers: z.record(z.enum(["instagram", "facebook", "tiktok", "x", "youtube"]), z.number().int().min(0).max(500_000_000)),
+  proofs: z.array(z.object({ name: z.string().max(160), type: z.string().max(40), data: z.string().max(7_100_000) })).min(1).max(3),
+});
+
+/** Promoter declares follower counts with profile screenshots; Guru verifies and sets the tier. */
+async function requestInfluence(body: unknown) {
+  const parsed = InfluenceSchema.safeParse(body);
+  if (!parsed.success) return json({ error: "Add your follower numbers and at least one profile screenshot." }, 400);
+  const { db, promoterId } = await promoterFromSession(parsed.data.session);
+  const paths: string[] = [];
+  for (const proof of parsed.data.proofs) { const path = await uploadProof(promoterId, proof); if (path) paths.push(path); }
+  const suggested = tierFromFollowers(parsed.data.followers);
+  const { error } = await db.from("boost_promoters").update({ followers: parsed.data.followers, influence_proofs: paths, influence_status: "pending", influence_note: `Suggested tier: ${suggested}` }).eq("id", promoterId);
+  if (error) throw error;
+  return json({ success: true, suggested, message: "Sent for verification. We usually check within 24 hours." }, 201);
+}
+
 async function withdraw(body: unknown) {
   const parsed = WithdrawSchema.safeParse(body);
   if (!parsed.success) return json({ error: "Enter a valid amount." }, 400);
@@ -235,6 +253,7 @@ Deno.serve(async (req) => {
     if (action === "update-profile") return await updateProfile(body);
     if (action === "withdraw") return await withdraw(body);
     if (action === "move-to-card") return await moveToCard(body);
+    if (action === "request-influence") return await requestInfluence(body);
     if (action === "logout") {
       const parsed = SessionSchema.safeParse(body);
       if (parsed.success) await service().from("boost_sessions").delete().eq("token_hash", await sha256(parsed.data.session));

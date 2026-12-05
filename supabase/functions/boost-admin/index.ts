@@ -36,6 +36,23 @@ Deno.serve(async (req) => {
       return json({ status: data });
     }
 
+    if (action === "review-influence") {
+      const promoterId = Id.parse(body.promoterId);
+      const approve = z.boolean().parse(body.approve);
+      const tier = z.enum(["standard", "rising", "mega", "star"]).optional().parse(body.tier);
+      const note = z.string().trim().max(300).optional().parse(body.note);
+      const { error } = await db.from("boost_promoters").update(approve
+        ? { influence_status: "verified", influence_tier: tier || "standard", influence_note: note || null }
+        : { influence_status: "rejected", influence_tier: "standard", influence_note: note || "We couldn't verify your follower count." }).eq("id", promoterId);
+      if (error) throw error;
+      return json({ success: true });
+    }
+    if (action === "influence-proofs") {
+      const { data: p } = await db.from("boost_promoters").select("influence_proofs").eq("id", Id.parse(body.promoterId)).single();
+      const urls: string[] = [];
+      for (const path of (p?.influence_proofs as string[] | null) || []) { const { data } = await db.storage.from("boost-proofs").createSignedUrl(path, 600); if (data?.signedUrl) urls.push(data.signedUrl); }
+      return json({ urls });
+    }
     if (action === "proof-url") {
       const { data: sub } = await db.from("boost_submissions").select("proof_path").eq("id", Id.parse(body.id)).single();
       if (!sub?.proof_path) return json({ error: "No screenshot uploaded." }, 404);

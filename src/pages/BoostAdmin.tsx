@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { Activity, Check, Copy, Crown, Send, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
+import { Activity, Check, Copy, Crown, Send, Star, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
 import {
-  ACTION_LABEL, PLATFORM_LABEL, WHATSAPP_CHANNEL_URL, boostAdminAction, cleanHandle, naira, profileUrl, proofLink, registeredHandle, taskCode,
+  ACTION_LABEL, PLATFORM_LABEL, TIER_LABEL, TIER_RANGE, WHATSAPP_CHANNEL_URL, boostAdminAction, cleanHandle, tierFromFollowers, type Tier, naira, profileUrl, proofLink, registeredHandle, taskCode,
   type BoostAction, type BoostSettings, type Campaign, type Platform, type PricingRow, type Promoter, type Submission, type Withdrawal,
 } from "@/lib/boost";
 
@@ -38,7 +38,7 @@ export default function BoostAdmin() {
     const r = await Promise.all([
       db.from("boost_campaigns").select("*").order("created_at", { ascending: false }),
       db.from("boost_submissions").select("*,promoter:boost_promoters(full_name,phone,city,state,instagram,facebook,tiktok,x_handle),campaign:boost_campaigns(title,platform,post_url)").order("created_at", { ascending: false }).limit(1000),
-      db.from("boost_promoters").select("id,full_name,phone,email,state,city,facebook,instagram,tiktok,x_handle,bank_name,account_number,account_name,status,created_at").order("created_at", { ascending: false }),
+      db.from("boost_promoters").select("*").order("created_at", { ascending: false }),
       db.from("boost_withdrawals").select("*,promoter:boost_promoters(full_name,phone)").order("created_at", { ascending: false }).limit(500),
       db.from("boost_pricing").select("*").order("sort"),
       db.from("boost_settings").select("*").eq("id", true).maybeSingle(),
@@ -274,12 +274,14 @@ function Promoters({ data, reload }: { data: Data; reload: () => Promise<void> }
     const { error } = await db.from("boost_promoters").update({ status: p.status === "active" ? "suspended" : "active" }).eq("id", p.id);
     if (error) toast.error(error.message); else { toast.success("Updated"); reload(); }
   }
+  const requests = data.promoters.filter((p) => p.influence_status === "pending");
   const list = data.promoters.filter((p) => !q || [p.full_name, p.phone, p.city, p.state, p.instagram, p.tiktok].some((v) => v?.toLowerCase().includes(q.toLowerCase())));
   return <div>
     <div className="mb-4 flex flex-wrap gap-2">{byState.slice(0, 8).map(([s, n]) => <span key={s} className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">{s}: {n}</span>)}<span className="rounded-full bg-foreground px-3 py-1 text-xs font-bold text-background">Total: {data.promoters.length}</span></div>
+    {requests.length > 0 && <div className="mb-5 space-y-3"><p className="flex items-center gap-2 text-sm font-extrabold"><Star className="h-4 w-4 text-amber-500" /> Influence checks waiting ({requests.length})</p>{requests.map((p) => <InfluenceReview key={p.id} p={p} reload={reload} />)}</div>}
     <input value={q} onChange={(e) => setQ(e.target.value)} className={`${inputClass} mb-3`} placeholder="Search name, phone, city, handle…" />
     <div className="overflow-hidden rounded-[22px] border border-border bg-card">{list.map((p) => { const c = counts[p.id] || { ok: 0, bad: 0 }; return <div key={p.id} className="flex items-center justify-between gap-3 border-b border-border p-4 last:border-0">
-      <div className="min-w-0"><p className="font-bold">{p.full_name} {p.status === "suspended" && <StatusPill value="suspended" />}</p><p className="text-xs text-muted-foreground">{p.phone} · {p.city}, {p.state}</p><p className="truncate text-xs text-muted-foreground">{[p.instagram && `IG ${p.instagram}`, p.tiktok && `TT ${p.tiktok}`, p.facebook && `FB ${p.facebook}`, p.x_handle && `X ${p.x_handle}`].filter(Boolean).join(" · ")}</p><p className="text-xs"><span className="text-primary">{c.ok} approved</span>{c.bad ? <span className="text-destructive"> · {c.bad} rejected</span> : null}</p></div>
+      <div className="min-w-0"><p className="font-bold">{p.full_name} {p.influence_status === "verified" && p.influence_tier && p.influence_tier !== "standard" && <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[10px] font-extrabold text-amber-800"><Star className="h-3 w-3" />{TIER_LABEL[p.influence_tier]}</span>} {p.status === "suspended" && <StatusPill value="suspended" />}</p><p className="text-xs text-muted-foreground">{p.phone} · {p.city}, {p.state}</p><p className="truncate text-xs text-muted-foreground">{[p.instagram && `IG ${p.instagram}`, p.tiktok && `TT ${p.tiktok}`, p.facebook && `FB ${p.facebook}`, p.x_handle && `X ${p.x_handle}`].filter(Boolean).join(" · ")}</p><p className="text-xs"><span className="text-primary">{c.ok} approved</span>{c.bad ? <span className="text-destructive"> · {c.bad} rejected</span> : null}</p></div>
       <button onClick={() => toggle(p)} className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs font-bold">{p.status === "active" ? "Suspend" : "Restore"}</button>
     </div>; })}{!list.length && <p className="p-4 text-sm text-muted-foreground">No promoters yet. Share /earn.</p>}</div>
   </div>;
@@ -460,5 +462,31 @@ function Broadcast({ data }: { data: Data }) {
     </div>
 
     <details className="mt-5 rounded-[22px] border border-border bg-card p-4 text-sm"><summary className="cursor-pointer font-bold">Preview the WhatsApp message</summary><pre className="mt-3 whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-muted-foreground">{allText}</pre></details>
+  </div>;
+}
+
+function InfluenceReview({ p, reload }: { p: Promoter; reload: () => Promise<void> }) {
+  const suggested = tierFromFollowers(p.followers || {});
+  const [tier, setTier] = useState<Tier>(suggested);
+  const [busy, setBusy] = useState(false);
+  const handles: [Platform, string | null | undefined][] = [["instagram", p.instagram], ["tiktok", p.tiktok], ["facebook", p.facebook], ["x", p.x_handle], ["youtube", p.youtube]];
+  async function proofs() { try { const { urls } = await boostAdminAction<{ urls: string[] }>("influence-proofs", { promoterId: p.id }); urls.forEach((u) => window.open(u, "_blank", "noopener")); if (!urls.length) toast.error("No screenshots found."); } catch (e) { toast.error(err(e)); } }
+  async function decide(approve: boolean) {
+    const note = approve ? undefined : (window.prompt("Reason (the promoter sees this):", "We couldn't match the follower count to your registered account.") ?? undefined);
+    if (!approve && note === undefined) return;
+    setBusy(true);
+    try { await boostAdminAction("review-influence", { promoterId: p.id, approve, tier, note }); toast.success(approve ? `Verified as ${TIER_LABEL[tier]}` : "Rejected"); await reload(); }
+    catch (e) { toast.error(err(e)); } finally { setBusy(false); }
+  }
+  return <div className="rounded-2xl border border-amber-300/60 bg-amber-50/50 p-4">
+    <p className="font-bold">{p.full_name} <span className="text-xs font-normal text-muted-foreground">· {p.city}, {p.state}</span></p>
+    <div className="mt-2 grid gap-1 text-xs">{handles.map(([pl, h]) => { const n = p.followers?.[pl]; if (!n && !h) return null; const url = h ? profileUrl(pl, h) : null; return <p key={pl}><strong>{PLATFORM_LABEL[pl]}:</strong> {n ? `${Number(n).toLocaleString()} followers` : "—"} {h ? <>· @{cleanHandle(h)}{url && <> · <a href={url} target="_blank" rel="noreferrer" className="font-bold text-primary">open profile</a></>}</> : <span className="text-destructive">· no registered account</span>}</p>; })}</div>
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <button onClick={proofs} className="inline-flex h-9 items-center rounded-full border border-border bg-card px-3 text-xs font-bold">View screenshots</button>
+      <select value={tier} onChange={(e) => setTier(e.target.value as Tier)} className="h-9 rounded-full border border-border bg-card px-3 text-xs font-bold">{(["standard", "rising", "mega", "star"] as Tier[]).map((t) => <option key={t} value={t}>{TIER_LABEL[t]} — {TIER_RANGE[t]}</option>)}</select>
+      <button disabled={busy} onClick={() => decide(true)} className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground">Verify</button>
+      <button disabled={busy} onClick={() => decide(false)} className="inline-flex h-9 items-center rounded-full border border-border bg-card px-3 text-xs font-bold">Reject</button>
+    </div>
+    <p className="mt-2 text-[11px] text-muted-foreground">Open each profile: the account must be theirs (same as registered), followers must look real (engagement on recent posts, not bought).</p>
   </div>;
 }
