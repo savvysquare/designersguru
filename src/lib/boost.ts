@@ -52,6 +52,11 @@ export const WHATSAPP_CHANNEL_URL = "";
 export const WHATSAPP_ALERTS_FALLBACK = "https://wa.me/2349061989669?text=" + encodeURIComponent("Hello Guru Designers, please add me to Guru Earn task alerts.");
 export const whatsappAlertsUrl = () => WHATSAPP_CHANNEL_URL || WHATSAPP_ALERTS_FALLBACK;
 
+/** Short, easy-to-read task code shown in WhatsApp posts and on task cards, e.g. "#A1B2". */
+export const taskCode = (id: string) => `#${id.replace(/-/g, "").slice(0, 4).toUpperCase()}`;
+/** Opens Guru Earn straight on one task, ready for the screenshot upload. */
+export const proofLink = (id: string, origin = window.location.origin) => `${origin}/earn?task=${id}`;
+
 export const ACTIONS: BoostAction[] = ["like", "follow", "comment", "share"];
 export const ACTION_LABEL: Record<BoostAction, string> = { like: "Like", follow: "Follow", comment: "Comment", share: "Share" };
 export const PLATFORM_LABEL: Record<Platform, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", x: "X (Twitter)", youtube: "YouTube", other: "Other" };

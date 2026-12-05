@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowRight, Banknote, CheckCircle2, Crown, MessageCircle, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
@@ -7,7 +7,7 @@ import {
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { PhoneInput } from "@/components/LocaleControls";
 import {
-  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, whatsappAlertsUrl,
+  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, taskCode, whatsappAlertsUrl,
   type BoostAction, type PromoterDashboard, type Task,
 } from "@/lib/boost";
 
@@ -42,7 +42,10 @@ export default function Earn() {
   if (!session) return <Welcome onSignedIn={signedIn} />;
   if (!data) return <div className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
 
-  const open = data.tasks.filter((t) => t.slots.some((s) => !s.done && (s.remaining > 0 || (s.reservedLeft || 0) > 0)));
+  const focusId = new URLSearchParams(window.location.search).get("task");
+  const open = data.tasks.filter((t) => t.slots.some((s) => !s.done && (s.remaining > 0 || (s.reservedLeft || 0) > 0)))
+    .sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId));
+  const focusMissing = !!focusId && !data.tasks.some((t) => t.id === focusId);
   return (
     <div className="min-h-screen bg-background pb-24">
       <CardHeader home="/earn" eyebrow="Earn" action={<button onClick={logout} aria-label="Sign out" className={headerButton}><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>} />
@@ -68,7 +71,11 @@ export default function Earn() {
         <div className="mt-5">
           {tab === "tasks" && (open.length === 0
             ? <EmptyState icon={<ListChecks className="h-8 w-8" />} title="No tasks right now" copy="New tasks for your area appear here. Check back later — popular tasks fill up fast." />
-            : <div className="space-y-4">{open.map((t) => <TaskCard key={t.id} task={t} session={session} onDone={() => refresh()} />)}</div>)}
+            : <div className="space-y-4">
+                <HowItWorks />
+                {focusMissing && <p className="rounded-2xl bg-secondary p-3 text-sm">That task is full or no longer available in your area. Here are your other tasks.</p>}
+                {open.map((t) => <TaskCard key={t.id} task={t} session={session} focused={t.id === focusId} onDone={() => refresh()} />)}
+              </div>)}
           {tab === "wallet" && <WalletPanel data={data} session={session} onDone={() => refresh()} />}
           {tab === "profile" && <ProfilePanel data={data} session={session} onDone={() => refresh()} />}
         </div>
@@ -139,13 +146,15 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
 }
 
 /* ---------- One task ---------- */
-function TaskCard({ task, session, onDone }: { task: Task; session: string; onDone: () => void }) {
+function TaskCard({ task, session, onDone, focused = false }: { task: Task; session: string; onDone: () => void; focused?: boolean }) {
   const [action, setAction] = useState<BoostAction | null>(null);
   const [handle, setHandle] = useState("");
   const [comment, setComment] = useState("");
   const [proof, setProof] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const slot = task.slots.find((s) => s.action === action);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => { if (focused) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [focused]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -161,9 +170,9 @@ function TaskCard({ task, session, onDone }: { task: Task; session: string; onDo
   }
 
   return (
-    <article className="rounded-[24px] border border-border bg-card p-5">
+    <article ref={ref} className={`scroll-mt-24 rounded-[24px] border bg-card p-5 ${focused ? "border-primary ring-2 ring-primary/20" : "border-border"}`}>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">{task.priority && <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold text-background"><Crown className="h-3 w-3" /> Priority client</span>}<p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{PLATFORM_LABEL[task.platform]}{task.scope !== "general" && ` · ${task.scope === "city" ? task.target_city : task.target_state} only`}</p><h3 className="mt-1 text-lg font-extrabold leading-snug">{task.title}</h3></div>
+        <div className="min-w-0">{task.priority && <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold text-background"><Crown className="h-3 w-3" /> Priority client</span>}<p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">{taskCode(task.id)} · {PLATFORM_LABEL[task.platform]}{task.scope !== "general" && ` · ${task.scope === "city" ? task.target_city : task.target_state} only`}</p><h3 className="mt-1 text-lg font-extrabold leading-snug">{task.title}</h3></div>
         <a href={task.post_url} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 rounded-full bg-foreground px-3.5 py-2 text-xs font-bold text-background">Open post <ExternalLink className="h-3.5 w-3.5" /></a>
       </div>
       {task.instructions && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{task.instructions}</p>}
@@ -298,5 +307,25 @@ function MoveToCard({ data, session, onDone }: { data: PromoterDashboard; sessio
       <LoadingButton loading={busy} disabled={data.balance <= 0} type="submit" className="w-full">Move to my Guru Card</LoadingButton>
       {data.card && <a href={`/card/${data.card.card_code}`} className="block text-center text-xs font-bold text-primary">Open my Guru Card →</a>}
     </form>
+  );
+}
+
+/* ---------- The whole process, in three steps ---------- */
+function HowItWorks() {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("guru-earn-howto") !== "hide"; } catch { return true; } });
+  const hide = () => { setOpen(false); try { localStorage.setItem("guru-earn-howto", "hide"); } catch { /* ignore */ } };
+  if (!open) return <button onClick={() => setOpen(true)} className="text-xs font-bold text-primary">How does it work?</button>;
+  return (
+    <div className="rounded-[24px] border border-border bg-card p-5">
+      <div className="flex items-center justify-between"><p className="font-extrabold">How to earn — 3 steps</p><button onClick={hide} className="text-xs font-bold text-muted-foreground">Got it</button></div>
+      <ol className="mt-3 space-y-3 text-sm">
+        {[
+          ["Open the post", "From our WhatsApp channel (or tap Open post here), go to the post on your real Instagram, TikTok, Facebook or X account."],
+          ["Do it, then screenshot", "Like, follow, comment or share. Take a screenshot straight away — your username must be visible. Keep going through the list and screenshot each one."],
+          ["Upload your screenshots", "Tap the Upload proof link under each post in WhatsApp — it opens that exact task here. Pick the action, add your username, attach the screenshot, submit. Paid once checked."],
+        ].map(([t, c], i) => <li key={t} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground">{i + 1}</span><span><strong>{t}.</strong> <span className="text-muted-foreground">{c}</span></span></li>)}
+      </ol>
+      <p className="mt-3 rounded-xl bg-secondary p-2.5 text-xs text-muted-foreground">Tip: each task has a code like <span className="font-mono font-bold text-foreground">#A1B2</span> — it matches the code in the WhatsApp post, so you always upload to the right one.</p>
+    </div>
   );
 }

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { Activity, Check, Copy, Crown, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
+import { Activity, Check, Copy, Crown, Send, ExternalLink, Image as ImageIcon, Loader2, LogOut, Megaphone, Plus, RefreshCw, Settings, Users, Wallet, X, ListChecks } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
 import {
-  ACTION_LABEL, PLATFORM_LABEL, WHATSAPP_CHANNEL_URL, boostAdminAction, naira,
+  ACTION_LABEL, PLATFORM_LABEL, WHATSAPP_CHANNEL_URL, boostAdminAction, naira, proofLink, taskCode,
   type BoostAction, type BoostSettings, type Campaign, type Platform, type PricingRow, type Promoter, type Submission, type Withdrawal,
 } from "@/lib/boost";
 
 const db = supabase as unknown as SupabaseClient;
 const err = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
-type Tab = "campaigns" | "balance" | "review" | "payouts" | "promoters" | "pricing";
+type Tab = "campaigns" | "broadcast" | "balance" | "review" | "payouts" | "promoters" | "pricing";
 type Data = {
   campaigns: Campaign[]; submissions: (Submission & { promoter: Pick<Promoter, "full_name" | "phone" | "city" | "state"> | null; campaign: Pick<Campaign, "title" | "platform" | "post_url"> | null })[];
   promoters: Promoter[]; withdrawals: (Withdrawal & { promoter: Pick<Promoter, "full_name" | "phone"> | null })[];
@@ -70,7 +70,7 @@ export default function BoostAdmin() {
   const pendingSubs = data?.submissions.filter((s) => s.status === "pending").length || 0;
   const pendingPay = data?.withdrawals.filter((w) => w.status === "pending").length || 0;
   const tabs: { id: Tab; label: string; icon: typeof Users; n?: number }[] = [
-    { id: "campaigns", label: "Campaigns", icon: Megaphone }, { id: "balance", label: "Balance", icon: Activity }, { id: "review", label: "Review", icon: ListChecks, n: pendingSubs },
+    { id: "campaigns", label: "Campaigns", icon: Megaphone }, { id: "broadcast", label: "Broadcast", icon: Send }, { id: "balance", label: "Balance", icon: Activity }, { id: "review", label: "Review", icon: ListChecks, n: pendingSubs },
     { id: "payouts", label: "Payouts", icon: Wallet, n: pendingPay }, { id: "promoters", label: "Promoters", icon: Users }, { id: "pricing", label: "Pricing", icon: Settings },
   ];
 
@@ -81,6 +81,7 @@ export default function BoostAdmin() {
         <nav className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">{tabs.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}><t.icon className="h-4 w-4" />{t.label}{!!t.n && <span className="rounded-full bg-foreground px-1.5 font-mono text-[10px] text-background">{t.n}</span>}</button>)}</nav>
         {!data ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : <>
           {tab === "campaigns" && <Campaigns data={data} reload={load} />}
+          {tab === "broadcast" && <Broadcast data={data} />}
           {tab === "balance" && <Balance data={data} />}
           {tab === "review" && <Review data={data} reload={load} />}
           {tab === "payouts" && <Payouts data={data} reload={load} />}
@@ -377,5 +378,75 @@ function Balance({ data }: { data: Data }) {
       <div className="rounded-2xl border border-border bg-card p-4"><p className="font-bold text-amber-700">ρ below 0.5</p><p className="mt-1 text-muted-foreground">Promoters earn too little. Sell campaigns there, post Guru's own seed tasks, and hold new sign-ups.</p></div>
     </div>
     <p className="mt-3 text-xs text-muted-foreground">Estimates assume {ACTIVE_SHARE * 100}% of promoters are active daily, doing {TASKS_PER_DAY} tasks each. Nationwide campaigns are spread across states by promoter numbers.</p>
+  </div>;
+}
+
+/* ---------- Broadcast: every live post, grouped by platform, ready to paste into WhatsApp ---------- */
+const PLATFORM_ORDER: Platform[] = ["instagram", "tiktok", "facebook", "x", "youtube", "other"];
+const PLATFORM_EMOJI: Record<Platform, string> = { instagram: "📸", tiktok: "🎵", facebook: "👍", x: "✖️", youtube: "▶️", other: "🔗" };
+const HOW_TO = [
+  "*How to earn:*",
+  "1️⃣ Open each post below from your *real* account and do the action(s)",
+  "2️⃣ Screenshot each one straight away — your username must show",
+  "3️⃣ Tap *Upload proof* under the post, attach your screenshot, submit",
+  "💰 Paid once checked · Regulars get first pick · One action per person per post",
+].join("\n");
+
+function Broadcast({ data }: { data: Data }) {
+  const [origin, setOrigin] = useState(() => window.location.origin.includes("lovable.app") ? "https://designers.guru" : window.location.origin);
+  const used = useMemo(() => { const m = new Map<string, number>(); for (const s of data.submissions) if (s.status !== "rejected") m.set(`${s.campaign_id}:${s.action}`, (m.get(`${s.campaign_id}:${s.action}`) || 0) + 1); return m; }, [data.submissions]);
+  const live = data.campaigns.filter((c) => c.status === "active" && (!c.ends_at || new Date(c.ends_at) > new Date()))
+    .map((c) => ({ c, open: Object.entries(c.actions).filter(([a, v]) => (v?.target || 0) > (used.get(`${c.id}:${a}`) || 0)) }))
+    .filter((x) => x.open.length > 0);
+  const groups = PLATFORM_ORDER.map((p) => ({ p, items: live.filter((x) => x.c.platform === p) })).filter((g) => g.items.length);
+  const area = (c: Campaign) => c.scope === "general" ? "All Nigeria" : c.scope === "state" ? `${c.target_state} only` : `${c.target_city}, ${c.target_state} only`;
+  const block = (x: typeof live[number], n: number) => [
+    `*${n}. ${x.c.title}* ${taskCode(x.c.id)}`,
+    `📍 ${area(x.c)}`,
+    `👉 Post: ${x.c.post_url}`,
+    `💰 ${x.open.map(([a, v]) => `${ACTION_LABEL[a as BoostAction]} ${naira(v!.pay)}`).join(" · ")}`,
+    `📤 Upload proof: ${proofLink(x.c.id, origin)}`,
+  ].join("\n");
+  const date = new Date().toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+  const groupText = (g: typeof groups[number], withHeader: boolean) => [
+    ...(withHeader ? [`*🔥 GURU EARN — NEW TASKS (${date})*`, "", HOW_TO, ""] : []),
+    `*${PLATFORM_EMOJI[g.p]} ${PLATFORM_LABEL[g.p].toUpperCase()}*`, "",
+    g.items.map((x, i) => block(x, i + 1)).join("\n\n"),
+  ].join("\n");
+  const allText = [`*🔥 GURU EARN — NEW TASKS (${date})*`, "", HOW_TO, "", groups.map((g) => groupText(g, false)).join("\n\n— — —\n\n"), "", `All tasks: ${origin}/earn`].join("\n");
+  const copy = (text: string, label: string) => navigator.clipboard?.writeText(text).then(() => toast.success(`${label} copied — paste it in the WhatsApp channel`)).catch(() => toast.error("Couldn't copy. Long-press the text to copy it."));
+  const openChannel = () => window.open(WHATSAPP_CHANNEL_URL || "https://wa.me/", "_blank", "noopener");
+
+  if (!live.length) return <EmptyState icon={<Send className="h-8 w-8" />} title="Nothing to broadcast" copy="Active campaigns with open slots appear here, grouped by platform, ready to copy into WhatsApp." />;
+  return <div>
+    <div className="rounded-[22px] bg-foreground p-5 text-background">
+      <p className="text-lg font-extrabold">{live.length} live post{live.length > 1 ? "s" : ""} across {groups.length} platform{groups.length > 1 ? "s" : ""}</p>
+      <p className="mt-1 text-sm text-background/70">Copy everything in one message, or one platform at a time if the list is long. Then paste it into the Guru Earn WhatsApp channel.</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button onClick={() => copy(allText, "All posts")} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground"><Copy className="h-4 w-4" /> Copy all posts</button>
+        <button onClick={openChannel} className="inline-flex h-10 items-center gap-2 rounded-full bg-[#25D366] px-5 text-sm font-bold text-white">Open WhatsApp channel</button>
+      </div>
+      <label className="mt-4 flex items-center gap-2 text-xs text-background/60">Links point to<input value={origin} onChange={(e) => setOrigin(e.target.value.replace(/\/$/, ""))} className="min-w-0 flex-1 rounded-lg bg-background/10 px-2 py-1 font-mono text-xs text-background outline-none" /></label>
+    </div>
+
+    <div className="mt-5 space-y-5">{groups.map((g) => (
+      <section key={g.p} className="rounded-[22px] border border-border bg-card">
+        <div className="flex items-center justify-between gap-3 border-b border-border p-4">
+          <p className="font-extrabold">{PLATFORM_EMOJI[g.p]} {PLATFORM_LABEL[g.p]} <span className="font-mono text-xs font-semibold text-muted-foreground">· {g.items.length}</span></p>
+          <button onClick={() => copy(groupText(g, true), PLATFORM_LABEL[g.p])} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-3.5 text-xs font-bold"><Copy className="h-3.5 w-3.5" /> Copy {PLATFORM_LABEL[g.p]}</button>
+        </div>
+        <div className="divide-y divide-border">{g.items.map((x, i) => (
+          <div key={x.c.id} className="flex items-start justify-between gap-3 p-4">
+            <div className="min-w-0 text-sm">
+              <p className="font-bold">{i + 1}. {x.c.title} <span className="font-mono text-xs text-primary">{taskCode(x.c.id)}</span></p>
+              <p className="text-xs text-muted-foreground">{area(x.c)} · {x.open.map(([a, v]) => `${ACTION_LABEL[a as BoostAction]} ${naira(v!.pay)} (${(v!.target) - (used.get(`${x.c.id}:${a}`) || 0)} left)`).join(" · ")}</p>
+              <a href={x.c.post_url} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs text-primary">{x.c.post_url}</a>
+            </div>
+            <button onClick={() => copy(block(x, i + 1), "Post")} aria-label="Copy this post" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border"><Copy className="h-3.5 w-3.5" /></button>
+          </div>))}</div>
+      </section>))}
+    </div>
+
+    <details className="mt-5 rounded-[22px] border border-border bg-card p-4 text-sm"><summary className="cursor-pointer font-bold">Preview the WhatsApp message</summary><pre className="mt-3 whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-muted-foreground">{allText}</pre></details>
   </div>;
 }
