@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, BadgeCheck, Check, CreditCard, Landmark, QrCode, ShieldCheck, Sparkles, WalletCards } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { CardHeader, inputClass, LoadingButton } from "@/components/card/CardUI";
+import { CardHeader, headerButtonPrimary, inputClass, LoadingButton } from "@/components/card/CardUI";
 import { DigitalCard } from "@/components/card/DigitalCard";
 import { CurrencySwitcher, PhoneInput } from "@/components/LocaleControls";
 import { money, useCurrency } from "@/lib/locale";
@@ -61,7 +61,7 @@ export default function CardLanding() {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader action={<div className="flex items-center gap-2"><CurrencySwitcher className="hidden sm:block" /><a href="#open" className="rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">Open my card</a></div>} />
+      <CardHeader action={<div className="flex items-center gap-2"><CurrencySwitcher className="hidden sm:inline-flex" /><a href="#open" className={headerButtonPrimary}>Open my card</a></div>} />
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-12 md:px-[60px] md:pb-28 md:pt-20 lg:grid-cols-[1.05fr_.95fr]">
           <div>

@@ -4,7 +4,7 @@ import {
   ArrowRight, Banknote, CheckCircle2, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
   MessageSquare, Share2, User, UserPlus, Wallet, XCircle,
 } from "lucide-react";
-import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
+import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { PhoneInput } from "@/components/LocaleControls";
 import {
   ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction,
@@ -45,7 +45,7 @@ export default function Earn() {
   const open = data.tasks.filter((t) => t.slots.some((s) => !s.done && s.remaining > 0));
   return (
     <div className="min-h-screen bg-background pb-24">
-      <CardHeader home="/earn" eyebrow="Earn" action={<button onClick={logout} aria-label="Sign out" className="rounded-full border border-border bg-card p-2"><LogOut className="h-4 w-4" /></button>} />
+      <CardHeader home="/earn" eyebrow="Earn" action={<button onClick={logout} aria-label="Sign out" className={headerButton}><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>} />
       <main className="mx-auto max-w-3xl px-5 py-6">
         <div className="rounded-[26px] bg-foreground p-5 text-background">
           <p className="text-sm text-background/70">Hi {data.promoter.full_name.split(" ")[0]} · <MapPin className="inline h-3.5 w-3.5" /> {data.promoter.city}, {data.promoter.state}</p>
@@ -93,7 +93,7 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader home="/earn" eyebrow="Earn" action={<a href="/boost" className="text-xs font-bold text-muted-foreground">For businesses</a>} />
+      <CardHeader home="/earn" eyebrow="Earn" action={<a href="/boost" className={headerButton}>For businesses</a>} />
       <main className="mx-auto max-w-md px-5 py-10">
         <h1 className="text-4xl font-black leading-tight tracking-tight">Your phone time<br /><span className="text-primary">is worth more here.</span></h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Like, follow, comment and share real business posts near you — and get paid properly for it. <strong className="text-foreground">₦15 a like, ₦20 a follow, ₦28 a comment, ₦55 a share.</strong> No activation fee. No minimum withdrawal. No withdrawal fee. Your money, any time.</p>

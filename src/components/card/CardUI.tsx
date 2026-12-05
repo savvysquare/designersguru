@@ -3,15 +3,19 @@ import { Loader2 } from "lucide-react";
 
 export const inputClass = "w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10";
 
+/** Shared pill style for header buttons so every control lines up at the same height. */
+export const headerButton = "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 text-xs font-bold text-foreground transition-colors hover:border-primary";
+export const headerButtonPrimary = "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90";
+
 export function CardHeader({ eyebrow = "Guru Card", action, home = "/card" }: { eyebrow?: string; action?: ReactNode; home?: string }) {
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-[60px]">
-        <a href={home} className="font-display text-lg font-extrabold tracking-tight text-foreground">
-          Guru<span className="text-primary"> Designers</span>
-          <span className="ml-2 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</span>
+    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-5 md:px-[60px]">
+        <a href={home} className="flex min-w-0 items-center gap-2.5">
+          <span className="whitespace-nowrap font-display text-[17px] font-extrabold tracking-tight text-foreground sm:text-lg">Guru<span className="text-primary"> Designers</span></span>
+          <span className="hidden whitespace-nowrap rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:inline-flex">{eyebrow}</span>
         </a>
-        {action}
+        {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </div>
     </header>
   );

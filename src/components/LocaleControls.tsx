@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { COUNTRIES, CURRENCIES, detectCountry, toInternational, useCurrency } from "@/lib/locale";
 import { inputClass } from "@/components/card/CardUI";
 
@@ -6,10 +7,13 @@ import { inputClass } from "@/components/card/CardUI";
 export function CurrencySwitcher({ className = "" }: { className?: string }) {
   const { currency, setCurrency } = useCurrency();
   return (
-    <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}
-      className={`rounded-full border border-border bg-card px-3 py-2 text-xs font-bold outline-none ${className}`}>
-      {CURRENCIES.map((c) => <option key={c} value={c}>{c === "NGN" ? "₦ NGN" : c}</option>)}
-    </select>
+    <label className={`relative inline-flex h-9 shrink-0 items-center rounded-full border border-border bg-card pl-3 pr-7 text-xs font-bold text-foreground transition-colors hover:border-primary ${className}`}>
+      <span aria-hidden>{currency === "NGN" ? <><span className="hidden sm:inline">₦ </span>NGN</> : currency}</span>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-muted-foreground" />
+      <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0">
+        {CURRENCIES.map((c) => <option key={c} value={c}>{c === "NGN" ? "₦ NGN" : c}</option>)}
+      </select>
+    </label>
   );
 }
 

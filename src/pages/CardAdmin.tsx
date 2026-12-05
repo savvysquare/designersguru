@@ -126,7 +126,7 @@ export default function CardAdmin() {
 
   return (
     <div className="min-h-screen bg-background pb-24 md:pb-10">
-      <CardHeader eyebrow="Admin" action={<div className="flex items-center gap-2"><button aria-label="Refresh" onClick={load} className="rounded-full border border-border bg-card p-2"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></button><button aria-label="Sign out" onClick={() => supabase.auth.signOut()} className="rounded-full border border-border bg-card p-2"><LogOut className="h-4 w-4" /></button></div>} />
+      <CardHeader eyebrow="Admin" action={<div className="flex items-center gap-2"><button aria-label="Refresh" onClick={load} className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></button><button aria-label="Sign out" onClick={() => supabase.auth.signOut()} className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card"><LogOut className="h-4 w-4" /></button></div>} />
       <div className="mx-auto max-w-7xl px-5 py-6 md:px-[60px]">
         <nav className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-2 md:mx-0 md:px-0">
           {TABS.map((t) => {

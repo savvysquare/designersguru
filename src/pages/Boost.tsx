@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, BadgeCheck, MapPin, MessageCircle, ShieldCheck, Sparkles, Users } from "lucide-react";
-import { CardHeader, inputClass } from "@/components/card/CardUI";
+import { CardHeader, headerButton, inputClass } from "@/components/card/CardUI";
 import { CurrencySwitcher } from "@/components/LocaleControls";
 import { money, useCurrency } from "@/lib/locale";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
@@ -37,7 +37,7 @@ export default function Boost() {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader home="/boost" eyebrow="Boost" action={<div className="flex items-center gap-2"><CurrencySwitcher /><a href="/earn" className="hidden rounded-full border border-border bg-card px-4 py-2 text-xs font-bold sm:block">Earn as a promoter</a></div>} />
+      <CardHeader home="/boost" eyebrow="Boost" action={<div className="flex items-center gap-2"><CurrencySwitcher /><a href="/earn" className={`${headerButton} hidden sm:inline-flex`}>Earn as a promoter</a></div>} />
       <main className="mx-auto max-w-6xl px-5 py-10 md:px-[60px] md:py-16">
         <div className="grid gap-10 lg:grid-cols-[1fr_440px] lg:items-start">
           <div>
