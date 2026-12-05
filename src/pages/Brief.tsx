@@ -139,10 +139,10 @@ export default function Brief() {
             <Sparkles className="w-3.5 h-3.5" /> Project Brief
           </div>
           <h1 className="font-display text-5xl md:text-6xl font-bold text-foreground mb-4 leading-tight">
-            Tell us about<br />your project.
+            Tell us what you need.<br />Get a clear quote in 24 hours.
           </h1>
           <p className="text-muted-foreground text-lg">
-            The more detail you share, the more precise our quote and creative direction will be.
+            Takes about 5 minutes. The more you share, the sharper our quote and creative direction — no obligation, no pushy follow-ups.
           </p>
         </motion.div>
 

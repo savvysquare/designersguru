@@ -74,7 +74,7 @@ const ServicesSection = () => {
                 href="#contact"
                 className="mt-auto inline-flex items-center justify-center px-6 py-4 rounded-full bg-white text-foreground font-bold hover:bg-foreground hover:text-white transition-all duration-300 shadow-sm hover:shadow-md"
               >
-                Book a strategy call
+                Get my free review
               </a>
             </motion.div>
           ))}

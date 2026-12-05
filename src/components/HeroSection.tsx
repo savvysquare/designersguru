@@ -30,8 +30,8 @@ const HeroSection = () => {
             transition={{ duration: 0.7, delay: 0.15 }}
             className="text-lg md:text-xl text-foreground/70 font-medium leading-relaxed max-w-xl mb-8"
           >
-            We build the brand, the website, and the AI systems behind it — so your company stops
-            looking cheaper than the work you actually do.
+            Your work is good. Your brand should prove it in 8 seconds. We build the brand, the website
+            and the systems behind it — so customers trust you sooner and pay you what you're worth.
           </motion.p>
 
           <motion.div
@@ -41,12 +41,13 @@ const HeroSection = () => {
             className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto"
           >
             <a href="#contact" className="btn-primary">
-              Book a strategy call
+              Book my free strategy call
             </a>
             <a href="#works" className="btn-outline">
               See the work
             </a>
           </motion.div>
+          <p className="mt-4 text-sm font-medium text-foreground/55">Free 20 minutes · You leave with 3 specific fixes, even if we never work together.</p>
         </div>
 
         {/* Right Side: Pastel Proof Cards Grid */}

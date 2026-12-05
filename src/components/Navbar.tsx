@@ -8,6 +8,8 @@ const navLinks = [
   { label: "Works", href: "#works" },
   { label: "Results", href: "#results" },
   { label: "About", href: "#about" },
+  { label: "Guru Card", href: "/card" },
+  { label: "Boost", href: "/boost" },
 ];
 
 const Navbar = () => {

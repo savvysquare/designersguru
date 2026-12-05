@@ -11,6 +11,7 @@ import AboutSection from "@/components/AboutSection";
 import FaqSection from "@/components/FaqSection";
 import ContactSection from "@/components/ContactSection";
 import Footer from "@/components/Footer";
+import GrowthStrip from "@/components/GrowthStrip";
 import GuruChat from "@/components/GuruChat";
 
 const Index = () => {
@@ -23,6 +24,7 @@ const Index = () => {
         <TechMarquee />
         <ProblemSection />
         <ServicesSection />
+        <GrowthStrip />
         <ProcessSection />
         <WorksSection />
         <StatsSection />
