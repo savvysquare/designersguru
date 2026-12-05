@@ -79,3 +79,26 @@ export async function regularClientKeys(db: Db) {
   for (const c of data || []) { const k = c.client_member_id || c.client_phone; if (k) counts.set(k, (counts.get(k) || 0) + 1); }
   return new Set([...counts].filter(([, n]) => n >= REGULAR_CLIENT_MIN_PAID).map(([k]) => k));
 }
+
+// ---- Capacity: how many of each action an area can honestly deliver ----
+// Each promoter can do each action once per post, and not everyone takes every action.
+export const PARTICIPATION: Record<string, number> = { like: 0.8, follow: 0.6, comment: 0.5, share: 0.35 };
+export const DAILY_ACTIVE_SHARE = 0.4;
+// While an area's network is still small, allow modest orders so Guru can recruit to fill them.
+export const LAUNCH_FLOOR: Record<string, number> = { general: 200, state: 80, city: 40 };
+
+export async function areaCapacity(db: Db, scope: string, state?: string | null, city?: string | null) {
+  let q = db.from("boost_promoters").select("id", { count: "exact", head: true }).eq("status", "active");
+  if (scope !== "general" && state) q = q.eq("state", state);
+  if (scope === "city" && city) q = q.ilike("city", city.trim());
+  const { count, error } = await q;
+  if (error) throw error;
+  const eligible = count || 0;
+  const floor = LAUNCH_FLOOR[scope] ?? 40;
+  const perAction: Record<string, { max: number; perDay: number }> = {};
+  for (const [action, share] of Object.entries(PARTICIPATION)) {
+    const real = Math.floor(eligible * share);
+    perAction[action] = { max: Math.max(real, Math.round(floor * share)), perDay: Math.max(1, Math.round(eligible * DAILY_ACTIVE_SHARE * share)) };
+  }
+  return { eligible, perAction, building: eligible < 25 };
+}

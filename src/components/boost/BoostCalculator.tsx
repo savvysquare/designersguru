@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { inputClass } from "@/components/card/CardUI";
 import { money, useCurrency } from "@/lib/locale";
 import {
-  ACTION_LABEL, NIGERIA_STATES, SCOPE_LABEL, priceCampaign, scopeMultiplier,
+  ACTION_LABEL, NIGERIA_STATES, SCOPE_LABEL, boostPublic, priceCampaign, scopeMultiplier,
   type BoostAction, type BoostSettings, type PricingRow, type Scope,
 } from "@/lib/boost";
 
@@ -35,7 +35,25 @@ export function usePricing() {
 }
 
 /** Live price calculator shared by the client page and the admin campaign builder. */
-export function BoostCalculator({ onChange, showSplit = false, initial }: { onChange?: (v: CalculatorValue) => void; showSplit?: boolean; initial?: Partial<Record<BoostAction, number>> }) {
+type Capacity = { eligible: number; building: boolean; perAction: Record<string, { max: number; perDay: number }> };
+
+/** Promoters available in an area, per action. Returns null until known (or if the service is unreachable). */
+function useCapacity(scope: Scope, state: string, city: string) {
+  const [cap, setCap] = useState<Capacity | null>(null);
+  useEffect(() => {
+    if (scope === "city" && city.trim().length < 2) { setCap(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      boostPublic<Capacity>("capacity", { scope, state, city }).then((c) => { if (live && c?.perAction) setCap(c); }).catch(() => { if (live) setCap(null); });
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [scope, state, city]);
+  return cap;
+}
+
+const fmtTime = (days: number) => days <= 0 ? "—" : days < 1 ? `~${Math.max(1, Math.ceil(days * 24))}h` : `~${Math.ceil(days)} day${Math.ceil(days) > 1 ? "s" : ""}`;
+
+export function BoostCalculator({ onChange, showSplit = false, initial, enforceCapacity = true }: { onChange?: (v: CalculatorValue) => void; showSplit?: boolean; initial?: Partial<Record<BoostAction, number>>; enforceCapacity?: boolean }) {
   const { pricing, settings, error } = usePricing();
   const { isNaira } = useCurrency();
   const [targets, setTargets] = useState<Partial<Record<BoostAction, number>>>(initial || { like: 200, comment: 30, share: 20 });
@@ -43,6 +61,16 @@ export function BoostCalculator({ onChange, showSplit = false, initial }: { onCh
   const [state, setState] = useState("Osun");
   const [city, setCity] = useState("");
 
+  const cap = useCapacity(scope, state, city);
+  // Keep orders within what real promoters in the area can deliver.
+  useEffect(() => {
+    if (!cap || !enforceCapacity) return;
+    setTargets((t) => {
+      const next = { ...t }; let changed = false;
+      for (const a of Object.keys(next) as BoostAction[]) { const max = cap.perAction[a]?.max; if (max !== undefined && (next[a] || 0) > max) { next[a] = max; changed = true; } }
+      return changed ? next : t;
+    });
+  }, [cap, enforceCapacity]);
   const quote = useMemo(() => (pricing && settings ? priceCampaign(targets, scope, pricing, settings) : null), [targets, scope, pricing, settings]);
   useEffect(() => { if (quote) onChange?.({ targets, scope, state, city, quote }); }, [quote, state, city]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -74,19 +102,27 @@ export function BoostCalculator({ onChange, showSplit = false, initial }: { onCh
         {pricing.filter((p) => p.active).map((p) => {
           const each = Math.round(p.client_price * mult);
           const qty = targets[p.action] || 0;
+          const c = cap?.perAction[p.action];
+          const over = !!c && qty > c.max;
           return (
             <div key={p.action} className="flex items-center justify-between gap-3 border-b border-border p-4 last:border-0">
               <div className="min-w-0">
                 <p className="text-sm font-bold">{p.label}</p>
                 <p className="font-mono text-xs text-muted-foreground">{money(each)} each</p>
+                {c && <p className={`mt-0.5 text-[11px] ${over ? "font-bold text-destructive" : "text-muted-foreground"}`}>Up to {c.max.toLocaleString()} available{qty > 0 && !over ? ` · ${fmtTime(qty / c.perDay)}` : ""}{over ? " — above what real promoters here can deliver" : ""}</p>}
               </div>
-              <input type="number" min={0} step={10} inputMode="numeric" value={qty || ""} placeholder="0"
-                onChange={(e) => setTargets((t) => ({ ...t, [p.action]: Math.max(0, Math.min(100000, Number(e.target.value) || 0)) }))}
-                className="w-24 rounded-xl border border-border bg-background px-3 py-2 text-right font-mono text-sm outline-none focus:border-primary" aria-label={`${p.label} quantity`} />
+              <input type="number" min={0} step={10} inputMode="numeric" value={qty || ""} placeholder="0" max={enforceCapacity && c ? c.max : undefined}
+                onChange={(e) => { const v = Math.max(0, Math.min(100000, Number(e.target.value) || 0)); setTargets((t) => ({ ...t, [p.action]: enforceCapacity && c ? Math.min(v, c.max) : v })); }}
+                className={`w-24 shrink-0 rounded-xl border bg-background px-3 py-2 text-right font-mono text-sm outline-none focus:border-primary ${over ? "border-destructive" : "border-border"}`} aria-label={`${p.label} quantity`} />
             </div>
           );
         })}
       </div>
+
+      {cap && <div className="flex items-start gap-2 rounded-2xl bg-secondary p-3 text-xs leading-relaxed text-secondary-foreground">
+        <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+        <span>{cap.building ? `We're still building our promoter network ${scope === "general" ? "nationwide" : "in this area"}, so order sizes are limited for now and delivery can take a little longer.` : `${cap.eligible.toLocaleString()} verified promoters ${scope === "general" ? "across Nigeria" : "in this area"}. Each person can engage once per post, so limits keep every action real.`}{(() => { const days = Math.max(0, ...Object.entries(targets).map(([a, n]) => (n || 0) / (cap.perAction[a]?.perDay || Infinity))); return days > 0 ? ` Estimated full delivery: ${fmtTime(days)}.` : ""; })()}</span>
+      </div>}
 
       <div className="rounded-[22px] bg-foreground p-5 text-background">
         <div className="space-y-1.5 text-sm">

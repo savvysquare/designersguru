@@ -1,6 +1,7 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { corsHeaders, json, memberFromSession, normalisePhone, randomSessionToken, service, sha256 } from "../_shared/card.ts";
+import { areaCapacity } from "../_shared/boost.ts";
 
 const UnlockSchema = z.object({ code: z.string().trim().min(4).max(30).optional(), phone: z.string().trim().min(7).max(25).optional(), pin: z.string().regex(/^\d{4,6}$/) }).refine((v) => v.code || v.phone);
 const SessionSchema = z.object({ session: z.string().min(20).max(200) });
@@ -146,6 +147,11 @@ Deno.serve(async (req) => {
       if (!parsed.success) return json({ error: "Check your post link and quantities." }, 400);
       const i = parsed.data;
       const { tokenHash } = await memberFromSession(i.session);
+      const cap = await areaCapacity(service(), i.scope, i.state, i.city);
+      for (const [a, n] of Object.entries(i.targets)) {
+        const max = cap.perAction[a]?.max ?? 0;
+        if (n > max) return json({ error: `Only about ${max.toLocaleString()} ${a}s are available from real promoters in that area right now. Lower the number or widen the area.` }, 400);
+      }
       const { data, error } = await service().rpc("card_buy_boost", {
         p_token_hash: tokenHash, p_title: i.title || "", p_platform: i.platform, p_post_url: i.postUrl, p_scope: i.scope,
         p_state: i.state || null, p_city: i.city || null, p_targets: i.targets, p_notes: i.notes || null,

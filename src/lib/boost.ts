@@ -46,6 +46,12 @@ export type PromoterDashboard = {
   standing?: { regular: boolean; approved30: number; needed: number };
 };
 
+/** Guru Earn WhatsApp channel. Paste the channel's invite link here (WhatsApp → Updates → your channel → Share link). */
+export const WHATSAPP_CHANNEL_URL = "";
+/** Used until the channel link is set: promoters message Guru to be added to task alerts. */
+export const WHATSAPP_ALERTS_FALLBACK = "https://wa.me/2349061989669?text=" + encodeURIComponent("Hello Guru Designers, please add me to Guru Earn task alerts.");
+export const whatsappAlertsUrl = () => WHATSAPP_CHANNEL_URL || WHATSAPP_ALERTS_FALLBACK;
+
 export const ACTIONS: BoostAction[] = ["like", "follow", "comment", "share"];
 export const ACTION_LABEL: Record<BoostAction, string> = { like: "Like", follow: "Follow", comment: "Comment", share: "Share" };
 export const PLATFORM_LABEL: Record<Platform, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", x: "X (Twitter)", youtube: "YouTube", other: "Other" };

@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
 import {
-  ACTION_LABEL, PLATFORM_LABEL, boostAdminAction, naira,
+  ACTION_LABEL, PLATFORM_LABEL, WHATSAPP_CHANNEL_URL, boostAdminAction, naira,
   type BoostAction, type BoostSettings, type Campaign, type Platform, type PricingRow, type Promoter, type Submission, type Withdrawal,
 } from "@/lib/boost";
 
@@ -123,6 +123,13 @@ function Campaigns({ data, reload }: { data: Data; reload: () => Promise<void> }
     try { await boostAdminAction("charge-card", { campaignId: c.id }); toast.success("Paid from Guru Card"); reload(); } catch (e) { toast.error(err(e)); }
   }
   const reportUrl = (c: Campaign) => `${window.location.origin}/boost/report/${c.id}`;
+  function announce(c: Campaign) {
+    const area = c.scope === "general" ? "All of Nigeria" : c.scope === "state" ? `${c.target_state} only` : `${c.target_city}, ${c.target_state} only`;
+    const pays = Object.entries(c.actions).map(([a, v]) => `• ${ACTION_LABEL[a as BoostAction]}: ${naira(v!.pay)} (${v!.target} slots)`).join("\n");
+    const text = `🔥 NEW TASK — ${c.title}\n📍 ${area} · ${PLATFORM_LABEL[c.platform]}\n\n${pays}\n\nOpen Guru Earn, tap the task, do it from your real account and upload your screenshot:\n${window.location.origin}/earn\n\nSlots fill fast — Regulars get first pick. ⚡`;
+    navigator.clipboard?.writeText(text).then(() => toast.success("Announcement copied — paste it in the WhatsApp channel")).catch(() => undefined);
+    window.open(WHATSAPP_CHANNEL_URL || `https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  }
 
   return <div>
     <div className="mb-5 grid grid-cols-3 gap-3">{[{ l: "Paid campaigns", v: naira(revenue) }, { l: "Earned by promoters", v: naira(owed) }, { l: "Guru gross margin", v: naira(Math.max(0, revenue - owed)) }].map((s) => <div key={s.l} className="rounded-[20px] border border-border bg-card p-4"><p className="font-mono text-lg font-semibold sm:text-xl">{s.v}</p><p className="text-xs text-muted-foreground">{s.l}</p></div>)}</div>
@@ -143,6 +150,7 @@ function Campaigns({ data, reload }: { data: Data; reload: () => Promise<void> }
             {c.status !== "completed" && <button onClick={() => update(c, { status: "completed" })} className="rounded-full border border-border px-3 py-1.5">Complete</button>}
             {c.payment_status === "unpaid" && <button onClick={() => update(c, { payment_status: "paid" })} className="rounded-full border border-border px-3 py-1.5">Mark paid</button>}
             {c.payment_status === "unpaid" && c.client_member_id && <button onClick={() => chargeCard(c)} className="rounded-full border border-border px-3 py-1.5">Charge Guru Card</button>}
+            {c.status === "active" && <button onClick={() => announce(c)} className="flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 text-white">Announce on WhatsApp</button>}
             <button onClick={() => { navigator.clipboard.writeText(reportUrl(c)); toast.success("Client report link copied"); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Copy className="h-3 w-3" /> Report link</button>
             <a href={c.post_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><ExternalLink className="h-3 w-3" /> Post</a>
           </div>
@@ -188,7 +196,7 @@ function NewCampaign({ data, onClose, onSaved }: { data: Data; onClose: () => vo
       <label className="flex items-start gap-2 rounded-2xl bg-pastel-orange p-3 text-xs font-bold"><input type="checkbox" checked={launchOffer} onChange={(e) => setLaunchOffer(e.target.checked)} className="mt-0.5" /><span>First-campaign launch offer: client pays half ({naira(clientTotal)}). Promoters are still paid in full — Guru covers the difference{calc && launchOffer ? ` (${naira(calc.quote.promoterTotal - clientTotal > 0 ? calc.quote.promoterTotal - clientTotal : 0)} below promoter cost)` : ""}.</span></label>
       <LoadingButton loading={saving} type="submit" className="w-full">Save as draft</LoadingButton>
     </div>
-    <BoostCalculator onChange={setCalc} showSplit />
+    <BoostCalculator onChange={setCalc} showSplit enforceCapacity={false} />
   </form>;
 }
 

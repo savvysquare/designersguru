@@ -1,5 +1,6 @@
 import { z } from "npm:zod@3.25.76";
 import { corsHeaders, json, service } from "../_shared/card.ts";
+import { areaCapacity } from "../_shared/boost.ts";
 
 // Read-only campaign progress for clients (shared as /boost/report/:id).
 Deno.serve(async (req) => {
@@ -7,6 +8,11 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const { action, ...body } = await req.json();
+    if (action === "capacity") {
+      const scope = ["general", "state", "city"].includes(body.scope) ? body.scope : "general";
+      const cap = await areaCapacity(service(), scope, typeof body.state === "string" ? body.state.slice(0, 40) : null, typeof body.city === "string" ? body.city.slice(0, 60) : null);
+      return json(cap);
+    }
     if (action !== "report") return json({ error: "Unknown action" }, 400);
     const id = z.string().uuid().safeParse(body.id);
     if (!id.success) return json({ error: "Campaign not found." }, 404);

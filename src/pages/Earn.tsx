@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  ArrowRight, Banknote, CheckCircle2, Crown, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
+  ArrowRight, Banknote, CheckCircle2, Crown, MessageCircle, Clock, Copy, ExternalLink, Heart, ListChecks, Loader2, LogOut, MapPin,
   MessageSquare, Share2, User, UserPlus, Wallet, XCircle,
 } from "lucide-react";
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { PhoneInput } from "@/components/LocaleControls";
 import {
-  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction,
+  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, whatsappAlertsUrl,
   type BoostAction, type PromoterDashboard, type Task,
 } from "@/lib/boost";
 
@@ -60,6 +60,11 @@ export default function Earn() {
           ? <div className="mt-3 flex items-center gap-3 rounded-2xl bg-pastel-orange p-3.5 text-sm"><Crown className="h-5 w-5 shrink-0 text-primary" /><p><strong>You're a Regular.</strong> You get first pick: 30% of every task's slots are kept just for Regulars.</p></div>
           : <div className="mt-3 rounded-2xl border border-border bg-card p-3.5 text-sm"><div className="flex items-center justify-between gap-3"><p><strong>Become a Regular</strong> — get reserved slots on every task.</p><span className="shrink-0 font-mono text-xs font-semibold">{data.standing.approved30}/{data.standing.needed}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (data.standing.approved30 / data.standing.needed) * 100)}%` }} /></div><p className="mt-1.5 text-xs text-muted-foreground">Approved tasks in the last 30 days, with honest screenshots.</p></div>)}
 
+        <a href={whatsappAlertsUrl()} target="_blank" rel="noreferrer" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#25D366]/10 p-3.5 text-sm">
+          <MessageCircle className="h-5 w-5 shrink-0 text-[#1da851]" />
+          <span className="min-w-0 flex-1"><strong>Get new tasks first.</strong> Join the Guru Earn WhatsApp channel — we post every new task the moment it goes live.</span>
+          <span className="shrink-0 rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-bold text-white">Join</span>
+        </a>
         <div className="mt-5">
           {tab === "tasks" && (open.length === 0
             ? <EmptyState icon={<ListChecks className="h-8 w-8" />} title="No tasks right now" copy="New tasks for your area appear here. Check back later — popular tasks fill up fast." />
