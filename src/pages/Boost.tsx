@@ -39,26 +39,33 @@ export default function Boost() {
         <div className="grid gap-10 lg:grid-cols-[1fr_440px] lg:items-start">
           <div>
             <div className="tag-label mb-5 bg-pastel-orange text-primary"><Sparkles className="mr-1.5 h-3.5 w-3.5" /> Guru Boost</div>
-            <h1 className="text-[40px] font-black leading-[1.03] tracking-[-0.04em] sm:text-6xl">Real people.<br /><span className="text-primary">Real engagement.</span><br />Where you need it.</h1>
-            <p className="mt-5 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Send us your post link. We put it in front of verified local promoters who like, comment, follow and share — in all of Nigeria, one state, or right down to your town.</p>
+            <h1 className="text-[40px] font-black leading-[1.03] tracking-[-0.04em] sm:text-6xl">Your post deserves<br /><span className="text-primary">a crowd.</span><br />We bring real people.</h1>
+            <p className="mt-5 max-w-xl text-lg font-medium leading-relaxed text-muted-foreground">Stop posting to silence. Send us one link and real Nigerians — in your city if you want — like, follow, comment and share it. From <strong className="text-foreground">₦20 per real like</strong>. No bots, no setup fee, and every single action checked before it counts.</p>
+            <div className="mt-6 flex flex-wrap gap-2 text-xs font-bold">{["✓ Real, verified people", "✓ No setup fee", "✓ Target your own town", "✓ Live progress link", "✓ Unfilled actions refunded as credit"].map((t) => <span key={t} className="rounded-full bg-secondary px-3 py-1.5">{t}</span>)}</div>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               {[
-                { icon: MapPin, t: "Target by location", c: "General by default. Narrow to a state or city when your customers are local." },
-                { icon: Users, t: "Real promoters", c: "Registered people with real accounts — no bots. One action per person per post." },
-                { icon: BadgeCheck, t: "Every action checked", c: "Promoters upload proof; our team verifies before anyone is paid." },
-                { icon: ShieldCheck, t: "We do everything", c: "We post the task, prepare comment ideas and send you a live progress link." },
+                { icon: MapPin, t: "Reach buyers near you", c: "Nationwide by default — or only people in your state or city, the ones who can actually walk into your shop." },
+                { icon: Users, t: "Real people, not bots", c: "Every promoter is registered with a real phone number and real accounts. One action per person per post." },
+                { icon: BadgeCheck, t: "Pay for what's proven", c: "Each like, comment and share comes with screenshot proof that we check. Anything we can't deliver comes back to you as credit." },
+                { icon: ShieldCheck, t: "Done for you, today", c: "Send the link on WhatsApp. We write the comment ideas, launch the task and send you a live progress page — usually the same day." },
               ].map((f) => <div key={f.t} className="rounded-[22px] border border-border bg-card p-5"><f.icon className="h-5 w-5 text-primary" /><p className="mt-3 font-extrabold">{f.t}</p><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{f.c}</p></div>)}
             </div>
-            <div className="mt-8 rounded-[22px] bg-pastel-sand p-5 text-sm leading-relaxed text-foreground/75">
+            <div className="mt-8 overflow-hidden rounded-[22px] border border-border bg-card">
+              <div className="grid grid-cols-3 border-b border-border bg-secondary/60 p-3 text-xs font-bold"><span>Per real action</span><span>Typical "real" sellers</span><span className="text-primary">Guru Boost</span></div>
+              {[["Like", "₦35–45", "₦20"], ["Follow", "₦25–40", "₦25"], ["Comment", "₦35–45", "₦35"], ["Setup fee", "Often charged", "₦0"], ["Target your town", "Rarely", "Yes"], ["Proof for every action", "Rarely", "Yes"]].map(([a, b, c]) => <div key={a} className="grid grid-cols-3 border-b border-border p-3 text-sm last:border-0"><span className="font-bold">{a}</span><span className="text-muted-foreground">{b}</span><span className="font-bold text-primary">{c}</span></div>)}
+              <p className="p-3 text-[11px] text-muted-foreground">Market rates checked December 2026. Bot panels are cheaper — and can get your page flagged. We only use real people.</p>
+            </div>
+            <div className="mt-6 rounded-[22px] bg-pastel-sand p-5 text-sm leading-relaxed text-foreground/75">
               <p className="font-extrabold text-foreground">Fair by design</p>
-              <p className="mt-2">About <strong>80% of what you pay goes to the real people engaging</strong> with your post. We keep a small share to verify every action and run your campaign. Our first-campaign launch offer is half price.</p>
+              <p className="mt-2">Around <strong>80% of what you pay goes straight to the real people engaging</strong> with your post — that's why they show up and do it properly. We keep a small share to verify every action and run your campaign. <strong>Your first campaign is half price.</strong></p>
               <p className="mt-3 font-extrabold text-foreground">Good to know</p>
               <p className="mt-2">Best results come from posts with a clear offer. Promoters are encouraged to write comments in their own words — natural comments help your post; copy-paste ones can be flagged by the platforms. Guru Card members can pay from their card balance.</p>
             </div>
           </div>
 
           <div className="lg:sticky lg:top-24">
-            <h2 className="mb-4 text-2xl font-extrabold tracking-tight">Price your campaign</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight">See your price in seconds</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">Pick a pack or set your own numbers. First campaign: half price.</p>
             <div className="mb-4 grid grid-cols-3 gap-2">{PACKS.map((p, i) => <button type="button" key={p.name} onClick={() => setPack(i)} className={`rounded-2xl border p-3 text-left ${pack === i ? "border-primary bg-pastel-orange" : "border-border bg-card"}`}><p className="text-xs font-extrabold">{p.name}</p><p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{p.blurb}</p></button>)}</div>
             <BoostCalculator key={pack} initial={PACKS[pack].targets} onChange={setCalc} />
             <form onSubmit={request} className="mt-4 space-y-3 rounded-[22px] border border-border bg-card p-5">

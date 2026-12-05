@@ -94,8 +94,9 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
     <div className="min-h-screen bg-background">
       <CardHeader home="/earn" eyebrow="Earn" action={<a href="/boost" className="text-xs font-bold text-muted-foreground">For businesses</a>} />
       <main className="mx-auto max-w-md px-5 py-10">
-        <h1 className="text-4xl font-black leading-tight tracking-tight">Get paid to<br /><span className="text-primary">support local brands.</span></h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Pick tasks near you — like, follow, comment or share real business posts. Earn ₦20–₦80+ per task, keep 80% of what businesses pay, and withdraw any amount, any time — with no withdrawal fee.</p>
+        <h1 className="text-4xl font-black leading-tight tracking-tight">Your phone time<br /><span className="text-primary">is worth more here.</span></h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Like, follow, comment and share real business posts near you — and get paid properly for it. <strong className="text-foreground">₦15 a like, ₦20 a follow, ₦28 a comment, ₦55 a share.</strong> No activation fee. No minimum withdrawal. No withdrawal fee. Your money, any time.</p>
+        <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-card text-xs"><div className="grid grid-cols-3 bg-secondary/60 p-2.5 font-bold"><span /><span>Typical task apps</span><span className="text-primary">Guru Earn</span></div>{[["Per like / follow", "₦3–₦10", "₦15–₦20"], ["Per comment / share", "₦5–₦20", "₦28–₦55"], ["Joining fee", "Up to ₦1,000", "Free"], ["Minimum withdrawal", "₦500–₦2,500", "None"]].map(([a, b, c]) => <div key={a} className="grid grid-cols-3 border-t border-border p-2.5"><span className="font-bold">{a}</span><span className="text-muted-foreground">{b}</span><span className="font-bold text-primary">{c}</span></div>)}</div>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-bold">{["₦100 welcome bonus after 5 approved tasks", "Trusted promoters get paid instantly", "Data-light: screenshots are shrunk for you"].map((t) => <div key={t} className="rounded-2xl bg-pastel-orange p-2.5 leading-snug">{t}</div>)}</div>
         <div className="mt-6 grid grid-cols-2 rounded-full bg-secondary p-1 text-sm font-bold">
           {(["join", "login"] as const).map((m) => <button key={m} onClick={() => setMode(m)} className={`rounded-full py-2.5 ${mode === m ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{m === "join" ? "Join" : "Sign in"}</button>)}
@@ -119,7 +120,7 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
             </div>
           </>}
           <input required inputMode="numeric" type="password" pattern="\d{4,6}" maxLength={6} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "") })} className={`${inputClass} text-center font-mono tracking-[0.4em]`} placeholder={mode === "join" ? "Choose a 4–6 digit PIN" : "PIN"} />
-          <LoadingButton loading={busy} type="submit" className="w-full">{mode === "join" ? "Create my account" : "Sign in"} <ArrowRight className="h-4 w-4" /></LoadingButton>
+          <LoadingButton loading={busy} type="submit" className="w-full">{mode === "join" ? "Start earning — it's free" : "Sign in"} <ArrowRight className="h-4 w-4" /></LoadingButton>
           {mode === "join" && <p className="text-center text-[11px] leading-relaxed text-muted-foreground">Use your real accounts only. Fake accounts, bots or unliking after payment lead to removal and lost earnings.</p>}
         </form>
       </main>
