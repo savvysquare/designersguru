@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { CardHeader, EmptyState, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import {
-  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, fileToPayload, naira, promoterAction,
+  ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction,
   type BoostAction, type PromoterDashboard, type Task,
 } from "@/lib/boost";
 
@@ -95,7 +95,8 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
       <CardHeader home="/earn" eyebrow="Earn" action={<a href="/boost" className="text-xs font-bold text-muted-foreground">For businesses</a>} />
       <main className="mx-auto max-w-md px-5 py-10">
         <h1 className="text-4xl font-black leading-tight tracking-tight">Get paid to<br /><span className="text-primary">support local brands.</span></h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Pick tasks near you — like, follow, comment or share real business posts. Every approved task adds money to your wallet. Withdraw any amount, any time.</p>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Pick tasks near you — like, follow, comment or share real business posts. Earn ₦20–₦80+ per task, keep 80% of what businesses pay, and withdraw any amount, any time — with no withdrawal fee.</p>
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-bold">{["₦100 welcome bonus after 5 approved tasks", "Trusted promoters get paid instantly", "Data-light: screenshots are shrunk for you"].map((t) => <div key={t} className="rounded-2xl bg-pastel-orange p-2.5 leading-snug">{t}</div>)}</div>
         <div className="mt-6 grid grid-cols-2 rounded-full bg-secondary p-1 text-sm font-bold">
           {(["join", "login"] as const).map((m) => <button key={m} onClick={() => setMode(m)} className={`rounded-full py-2.5 ${mode === m ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{m === "join" ? "Join" : "Sign in"}</button>)}
         </div>
@@ -138,11 +139,11 @@ function TaskCard({ task, session, onDone }: { task: Task; session: string; onDo
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!action || !proof) return toast.error("Add a screenshot as proof.");
-    if (proof.size > 5 * 1024 * 1024) return toast.error("Screenshot must be below 5 MB.");
+    if (proof.size > 15 * 1024 * 1024) return toast.error("That file is too large. Use a normal screenshot.");
     setBusy(true);
     try {
-      await promoterAction("submit", { session, campaignId: task.id, action, handle, comment: action === "comment" ? comment : undefined, proof: await fileToPayload(proof) });
-      toast.success("Submitted! You'll be paid once it's checked.");
+      const r = await promoterAction<{ message?: string }>("submit", { session, campaignId: task.id, action, handle, comment: action === "comment" ? comment : undefined, proof: await compressScreenshot(proof) });
+      toast.success(r?.message || "Submitted! You'll be paid once it's checked.");
       setAction(null); setProof(null); setComment(""); onDone();
     } catch (e) { toast.error(err(e)); }
     finally { setBusy(false); }
@@ -217,7 +218,7 @@ function WalletPanel({ data, session, onDone }: { data: PromoterDashboard; sessi
           <input required type="number" min={(fee + 1) / 100} step="0.01" max={data.balance / 100} value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} font-mono`} placeholder="Amount (₦)" />
           <button type="button" onClick={() => setAmount(String(data.balance / 100))} className="shrink-0 rounded-full border border-border px-4 text-xs font-bold">All</button>
         </div>
-        <p className="text-xs text-muted-foreground">No minimum. Bank transfer fee: {naira(fee)} per withdrawal{amount ? ` — you'll receive ${naira(Math.max(0, Math.round(Number(amount) * 100) - fee))}` : ""}.</p>
+        <p className="text-xs text-muted-foreground">No minimum. {fee ? <>Bank transfer fee: {naira(fee)} per withdrawal</> : "No withdrawal fee — Guru covers it"}{amount ? ` — you'll receive ${naira(Math.max(0, Math.round(Number(amount) * 100) - fee))}` : ""}.</p>
         <LoadingButton loading={busy} disabled={!hasBank || data.balance <= fee} type="submit" className="w-full">Withdraw</LoadingButton>
       </form>
       {data.withdrawals.length > 0 && <section><h3 className="mb-2 text-sm font-extrabold">Withdrawals</h3><div className="overflow-hidden rounded-2xl border border-border bg-card">{data.withdrawals.map((w) => <div key={w.id} className="flex items-center justify-between border-b border-border p-3 text-sm last:border-0"><div><p className="font-mono font-semibold">{naira(w.amount)}</p><p className="text-xs text-muted-foreground">{new Date(w.created_at).toLocaleString()}</p></div><StatusPill value={w.status} /></div>)}</div></section>}

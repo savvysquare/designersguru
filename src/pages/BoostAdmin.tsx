@@ -146,7 +146,9 @@ function NewCampaign({ data, onClose, onSaved }: { data: Data; onClose: () => vo
   const [calc, setCalc] = useState<CalculatorValue | null>(null);
   const [f, setF] = useState({ client_name: "", client_phone: "", client_member_id: "", title: "", platform: "instagram" as Platform, post_url: "", instructions: "", comments: "", ends_at: "" });
   const [saving, setSaving] = useState(false);
+  const [launchOffer, setLaunchOffer] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const clientTotal = calc ? (launchOffer ? Math.round(calc.quote.total / 2) : calc.quote.total) : 0;
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!calc || calc.quote.total === 0) return toast.error("Add at least one action.");
@@ -158,7 +160,7 @@ function NewCampaign({ data, onClose, onSaved }: { data: Data; onClose: () => vo
       client_name: f.client_name, client_phone: f.client_phone || null, client_member_id: f.client_member_id || null,
       title: f.title, platform: f.platform, post_url: f.post_url, instructions: f.instructions || null, suggested_comments: comments,
       scope: calc.scope, target_state: calc.scope === "general" ? null : calc.state, target_city: calc.scope === "city" ? calc.city.trim() : null,
-      actions: calc.quote.actions, multiplier: calc.quote.multiplier, management_fee: calc.quote.managementFee, client_total: calc.quote.total,
+      actions: calc.quote.actions, multiplier: calc.quote.multiplier, management_fee: launchOffer ? 0 : calc.quote.managementFee, client_total: clientTotal,
       ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null,
     });
     setSaving(false);
@@ -174,6 +176,7 @@ function NewCampaign({ data, onClose, onSaved }: { data: Data; onClose: () => vo
       <textarea value={f.instructions} onChange={set("instructions")} rows={2} className={inputClass} placeholder="Instructions (optional), e.g. 'Tag a friend who loves amala'" />
       <textarea value={f.comments} onChange={set("comments")} rows={5} className={inputClass} placeholder={"Comment ideas — one per line (add several)\nThis looks delicious 😍\nWhere are you located in Osogbo?\nPrices are fair, I'll check it out"} />
       <label className="block text-xs font-bold">End date (optional)<input type="datetime-local" value={f.ends_at} onChange={set("ends_at")} className={`${inputClass} mt-1`} /></label>
+      <label className="flex items-start gap-2 rounded-2xl bg-pastel-orange p-3 text-xs font-bold"><input type="checkbox" checked={launchOffer} onChange={(e) => setLaunchOffer(e.target.checked)} className="mt-0.5" /><span>First-campaign launch offer: client pays half ({naira(clientTotal)}). Promoters are still paid in full — Guru covers the difference{calc && launchOffer ? ` (${naira(calc.quote.promoterTotal - clientTotal > 0 ? calc.quote.promoterTotal - clientTotal : 0)} below promoter cost)` : ""}.</span></label>
       <LoadingButton loading={saving} type="submit" className="w-full">Save as draft</LoadingButton>
     </div>
     <BoostCalculator onChange={setCalc} showSplit />

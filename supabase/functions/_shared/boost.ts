@@ -29,3 +29,33 @@ export async function uploadProof(promoterId: string, proof: ProofUpload | undef
   if (error) throw new Error("Screenshot upload failed. Please try again.");
   return path;
 }
+
+// ---- Growth rules (Guru absorbs these costs) ----
+export const WELCOME_BONUS_KOBO = 10_000;      // ₦100 after the first 5 approved tasks
+export const WELCOME_AFTER = 5;
+export const TRUSTED_MIN_APPROVED = 20;        // auto-approve after 20 approved tasks…
+export const TRUSTED_MAX_REJECT_RATE = 0.05;   // …with at most 5% rejected
+
+type Db = ReturnType<typeof service>;
+
+async function counts(db: Db, promoterId: string) {
+  const { data } = await db.from("boost_submissions").select("status").eq("promoter_id", promoterId).in("status", ["approved", "rejected"]);
+  const approved = (data || []).filter((r) => r.status === "approved").length;
+  const rejected = (data || []).length - approved;
+  return { approved, rejected };
+}
+
+export async function isTrusted(db: Db, promoterId: string) {
+  const { approved, rejected } = await counts(db, promoterId);
+  return approved >= TRUSTED_MIN_APPROVED && rejected / Math.max(1, approved + rejected) <= TRUSTED_MAX_REJECT_RATE;
+}
+
+/** Pays the one-time welcome bonus once a promoter reaches 5 approved tasks. Safe to call repeatedly. */
+export async function maybeWelcomeBonus(db: Db, promoterId: string) {
+  const { approved } = await counts(db, promoterId);
+  if (approved < WELCOME_AFTER) return false;
+  const { data: existing } = await db.from("boost_ledger").select("id").eq("promoter_id", promoterId).eq("reference", "WELCOME-BONUS").maybeSingle();
+  if (existing) return false;
+  const { error } = await db.from("boost_ledger").insert({ promoter_id: promoterId, type: "adjustment", amount: WELCOME_BONUS_KOBO, reference: "WELCOME-BONUS", note: "Welcome bonus from Guru Designers" });
+  return !error;
+}

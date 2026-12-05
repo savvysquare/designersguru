@@ -1,5 +1,6 @@
 import { z } from "npm:zod@3.25.76";
 import { corsHeaders, json, requireAdmin } from "../_shared/card.ts";
+import { maybeWelcomeBonus } from "../_shared/boost.ts";
 
 const Id = z.string().uuid();
 
@@ -18,6 +19,10 @@ Deno.serve(async (req) => {
       for (const id of ids) {
         const { error } = await db.rpc("boost_review_submission", { p_id: id, p_approve: approve, p_admin_id: user.id, p_note: note || null });
         results.push({ id, ok: !error, error: error?.message });
+      }
+      if (approve) {
+        const { data: subs } = await db.from("boost_submissions").select("promoter_id").in("id", results.filter((r) => r.ok).map((r) => r.id));
+        for (const pid of new Set((subs || []).map((s) => s.promoter_id))) await maybeWelcomeBonus(db, pid);
       }
       return json({ results, done: results.filter((r) => r.ok).length });
     }

@@ -104,6 +104,21 @@ export const promoterAction = <T>(action: string, payload: Record<string, unknow
 export const boostAdminAction = <T>(action: string, payload: Record<string, unknown> = {}) => invoke<T>("boost-admin", { action, ...payload }, true);
 export const boostPublic = <T>(action: string, payload: Record<string, unknown> = {}) => invoke<T>("boost-public", { action, ...payload });
 
+/** Shrinks a screenshot to ~100–250 KB before upload, so tasks cost promoters almost no data. */
+export async function compressScreenshot(file: File, maxSide = 1080, quality = 0.7) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", quality);
+    return { name: file.name.replace(/\.\w+$/, "") + ".jpg", type: "image/jpeg", data: dataUrl.split(",")[1] };
+  } catch {
+    return fileToPayload(file);
+  }
+}
+
 export const fileToPayload = (file: File) => new Promise<{ name: string; type: string; data: string }>((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve({ name: file.name, type: file.type, data: String(reader.result).split(",")[1] });

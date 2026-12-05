@@ -1,7 +1,7 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { corsHeaders, json, randomSessionToken, service, sha256 } from "../_shared/card.ts";
-import { normalisePhone, promoterFromSession, uploadProof } from "../_shared/boost.ts";
+import { isTrusted, maybeWelcomeBonus, normalisePhone, promoterFromSession, uploadProof } from "../_shared/boost.ts";
 
 const Pin = z.string().regex(/^\d{4,6}$/);
 const Handle = z.string().trim().max(80).optional().nullable();
@@ -136,6 +136,14 @@ async function submit(body: unknown) {
   if (error) {
     if (proofPath) await db.storage.from("boost-proofs").remove([proofPath]);
     return json({ error: error.message }, 400);
+  }
+  // Trusted promoters are paid instantly; Guru spot-checks afterwards.
+  if (await isTrusted(db, promoterId)) {
+    const { error: approveError } = await db.rpc("boost_review_submission", { p_id: data, p_approve: true, p_admin_id: null, p_note: "Auto-approved (trusted promoter)" });
+    if (!approveError) {
+      await maybeWelcomeBonus(db, promoterId);
+      return json({ id: data, message: "Approved instantly — money added to your wallet." }, 201);
+    }
   }
   return json({ id: data, message: "Submitted. You'll be paid once it's checked." }, 201);
 }

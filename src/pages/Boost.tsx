@@ -6,8 +6,15 @@ import { ACTION_LABEL, naira, PLATFORM_LABEL, SCOPE_LABEL, type BoostAction, typ
 
 const WHATSAPP = "2349061989669";
 
+const PACKS: { name: string; blurb: string; targets: Partial<Record<BoostAction, number>> }[] = [
+  { name: "Starter", blurb: "A new post that needs a push", targets: { like: 60, comment: 10, share: 5 } },
+  { name: "Shop launch", blurb: "Opening, new stock or a promo", targets: { like: 120, follow: 30, comment: 20, share: 15 } },
+  { name: "Local buzz", blurb: "Get your town talking", targets: { like: 250, follow: 60, comment: 40, share: 30 } },
+];
+
 export default function Boost() {
   const [calc, setCalc] = useState<CalculatorValue | null>(null);
+  const [pack, setPack] = useState(0);
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState<Platform>("instagram");
   const [link, setLink] = useState("");
@@ -43,14 +50,17 @@ export default function Boost() {
               ].map((f) => <div key={f.t} className="rounded-[22px] border border-border bg-card p-5"><f.icon className="h-5 w-5 text-primary" /><p className="mt-3 font-extrabold">{f.t}</p><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{f.c}</p></div>)}
             </div>
             <div className="mt-8 rounded-[22px] bg-pastel-sand p-5 text-sm leading-relaxed text-foreground/75">
-              <p className="font-extrabold text-foreground">Good to know</p>
+              <p className="font-extrabold text-foreground">Fair by design</p>
+              <p className="mt-2">About <strong>80% of what you pay goes to the real people engaging</strong> with your post. We keep a small share to verify every action and run your campaign. Our first-campaign launch offer is half price.</p>
+              <p className="mt-3 font-extrabold text-foreground">Good to know</p>
               <p className="mt-2">Best results come from posts with a clear offer. Promoters are encouraged to write comments in their own words — natural comments help your post; copy-paste ones can be flagged by the platforms. Guru Card members can pay from their card balance.</p>
             </div>
           </div>
 
           <div className="lg:sticky lg:top-24">
             <h2 className="mb-4 text-2xl font-extrabold tracking-tight">Price your campaign</h2>
-            <BoostCalculator onChange={setCalc} />
+            <div className="mb-4 grid grid-cols-3 gap-2">{PACKS.map((p, i) => <button type="button" key={p.name} onClick={() => setPack(i)} className={`rounded-2xl border p-3 text-left ${pack === i ? "border-primary bg-pastel-orange" : "border-border bg-card"}`}><p className="text-xs font-extrabold">{p.name}</p><p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{p.blurb}</p></button>)}</div>
+            <BoostCalculator key={pack} initial={PACKS[pack].targets} onChange={setCalc} />
             <form onSubmit={request} className="mt-4 space-y-3 rounded-[22px] border border-border bg-card p-5">
               <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Business name" />
               <div className="grid grid-cols-[130px_1fr] gap-2">
