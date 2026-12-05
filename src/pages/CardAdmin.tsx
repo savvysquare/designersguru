@@ -66,8 +66,8 @@ export default function CardAdmin() {
       const [members, ledger, topups, orders, products, settings] = await Promise.all([
         db.from("card_members").select(MEMBER_COLUMNS).order("created_at", { ascending: false }),
         db.from("card_ledger").select("id,member_id,type,amount,reference,note,created_at").order("created_at", { ascending: false }),
-        db.from("topup_requests").select("id,member_id,amount,transfer_reference,proof_url,status,created_at,reviewed_at,member:card_members(business_name,card_code)").order("created_at", { ascending: false }),
-        db.from("card_orders").select("id,member_id,product_id,quantity,regular_total,member_total,discount_amount,status,notes,created_at,product:card_products(name,category),member:card_members(business_name,card_code)").order("created_at", { ascending: false }),
+        db.from("topup_requests").select("id,member_id,amount,transfer_reference,proof_url,status,created_at,reviewed_at,member:card_members(business_name,card_code)").order("created_at", { ascending: false }).overrideTypes<TopupRequest[], { merge: false }>(),
+        db.from("card_orders").select("id,member_id,product_id,quantity,regular_total,member_total,discount_amount,status,notes,created_at,product:card_products(name,category),member:card_members(business_name,card_code)").order("created_at", { ascending: false }).overrideTypes<CardOrder[], { merge: false }>(),
         db.from("card_products").select("id,name,description,category,regular_price,image_url,active").order("created_at", { ascending: true }),
         db.from("card_settings").select("*").eq("id", true).maybeSingle(),
       ]);
