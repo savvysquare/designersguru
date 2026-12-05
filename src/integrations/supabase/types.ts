@@ -14,6 +14,397 @@ export type Database = {
   }
   public: {
     Tables: {
+      boost_campaigns: {
+        Row: {
+          actions: NonNullable<Json>
+          client_member_id: string | null
+          client_name: string
+          client_phone: string | null
+          client_total: number
+          created_at: string
+          ends_at: string | null
+          id: string
+          instructions: string | null
+          management_fee: number
+          multiplier: number
+          payment_status: string
+          platform: string
+          post_url: string
+          scope: string
+          status: string
+          suggested_comments: string[]
+          target_city: string | null
+          target_state: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          actions: NonNullable<Json>
+          client_member_id?: string | null
+          client_name: string
+          client_phone?: string | null
+          client_total: number
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          instructions?: string | null
+          management_fee?: number
+          multiplier?: number
+          payment_status?: string
+          platform: string
+          post_url: string
+          scope?: string
+          status?: string
+          suggested_comments?: string[]
+          target_city?: string | null
+          target_state?: string | null
+          title: string
+        }
+        Update: {
+          actions?: NonNullable<Json>
+          client_member_id?: string | null
+          client_name?: string
+          client_phone?: string | null
+          client_total?: number
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          instructions?: string | null
+          management_fee?: number
+          multiplier?: number
+          payment_status?: string
+          platform?: string
+          post_url?: string
+          scope?: string
+          status?: string
+          suggested_comments?: string[]
+          target_city?: string | null
+          target_state?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "boost_campaigns_client_member_id_fkey"
+            columns: ["client_member_id"]
+            isOneToOne: false
+            referencedRelation: "card_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      boost_ledger: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          note: string | null
+          promoter_id: string
+          reference: string | null
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          note?: string | null
+          promoter_id: string
+          reference?: string | null
+          type: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          note?: string | null
+          promoter_id?: string
+          reference?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "boost_ledger_promoter_id_fkey"
+            columns: ["promoter_id"]
+            isOneToOne: false
+            referencedRelation: "boost_promoters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      boost_pricing: {
+        Row: {
+          action: string
+          active: boolean
+          client_price: number
+          label: string
+          promoter_pay: number
+          sort: number
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          active?: boolean
+          client_price: number
+          label: string
+          promoter_pay: number
+          sort?: number
+        }
+        Update: {
+          action?: string
+          active?: boolean
+          client_price?: number
+          label?: string
+          promoter_pay?: number
+          sort?: number
+        }
+        Relationships: []
+      }
+      boost_promoters: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          bank_name: string | null
+          city: string
+          created_at: string
+          email: string | null
+          facebook: string | null
+          failed_pin_attempts: number
+          full_name: string
+          id: string
+          instagram: string | null
+          phone: string
+          pin_hash: string
+          pin_locked_until: string | null
+          state: string
+          status: string
+          tiktok: string | null
+          x_handle: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          bank_name?: string | null
+          city: string
+          created_at?: string
+          email?: string | null
+          facebook?: string | null
+          failed_pin_attempts?: number
+          full_name: string
+          id?: string
+          instagram?: string | null
+          phone: string
+          pin_hash: string
+          pin_locked_until?: string | null
+          state: string
+          status?: string
+          tiktok?: string | null
+          x_handle?: string | null
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          bank_name?: string | null
+          city?: string
+          created_at?: string
+          email?: string | null
+          facebook?: string | null
+          failed_pin_attempts?: number
+          full_name?: string
+          id?: string
+          instagram?: string | null
+          phone?: string
+          pin_hash?: string
+          pin_locked_until?: string | null
+          state?: string
+          status?: string
+          tiktok?: string | null
+          x_handle?: string | null
+        }
+        Relationships: []
+      }
+      boost_sessions: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          promoter_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          promoter_id: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          promoter_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "boost_sessions_promoter_id_fkey"
+            columns: ["promoter_id"]
+            isOneToOne: false
+            referencedRelation: "boost_promoters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      boost_settings: {
+        Row: {
+          city_multiplier: number
+          daily_task_cap: number
+          id: boolean
+          management_fee: number
+          state_multiplier: number
+          transfer_fee: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          city_multiplier?: number
+          daily_task_cap?: number
+          id?: boolean
+          management_fee?: number
+          state_multiplier?: number
+          transfer_fee?: number
+          updated_at?: string
+        }
+        Update: {
+          city_multiplier?: number
+          daily_task_cap?: number
+          id?: boolean
+          management_fee?: number
+          state_multiplier?: number
+          transfer_fee?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      boost_submissions: {
+        Row: {
+          action: string
+          campaign_id: string
+          comment_text: string | null
+          created_at: string
+          handle_used: string
+          id: string
+          payout: number
+          promoter_id: string
+          proof_path: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          campaign_id: string
+          comment_text?: string | null
+          created_at?: string
+          handle_used: string
+          id?: string
+          payout: number
+          promoter_id: string
+          proof_path?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Update: {
+          action?: string
+          campaign_id?: string
+          comment_text?: string | null
+          created_at?: string
+          handle_used?: string
+          id?: string
+          payout?: number
+          promoter_id?: string
+          proof_path?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "boost_submissions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "boost_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "boost_submissions_promoter_id_fkey"
+            columns: ["promoter_id"]
+            isOneToOne: false
+            referencedRelation: "boost_promoters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      boost_withdrawals: {
+        Row: {
+          account_name: string
+          account_number: string
+          amount: number
+          bank_name: string
+          created_at: string
+          fee: number
+          id: string
+          processed_at: string | null
+          processed_by: string | null
+          promoter_id: string
+          status: string
+          transfer_reference: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_name: string
+          account_number: string
+          amount: number
+          bank_name: string
+          created_at?: string
+          fee?: number
+          id?: string
+          processed_at?: string | null
+          processed_by?: string | null
+          promoter_id: string
+          status?: string
+          transfer_reference?: string | null
+        }
+        Update: {
+          account_name?: string
+          account_number?: string
+          amount?: number
+          bank_name?: string
+          created_at?: string
+          fee?: number
+          id?: string
+          processed_at?: string | null
+          processed_by?: string | null
+          promoter_id?: string
+          status?: string
+          transfer_reference?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "boost_withdrawals_promoter_id_fkey"
+            columns: ["promoter_id"]
+            isOneToOne: false
+            referencedRelation: "boost_promoters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       briefs: {
         Row: {
           additional_notes: string | null
@@ -685,6 +1076,56 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      boost_eligible: {
+        Args: {
+          p_campaign: Omit<
+            Database["public"]["Tables"]["boost_campaigns"]["Row"],
+            Database["public"]["Tables"]["boost_campaigns"]["ComputedFields"]
+          >
+          p_promoter: Omit<
+            Database["public"]["Tables"]["boost_promoters"]["Row"],
+            Database["public"]["Tables"]["boost_promoters"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      boost_process_withdrawal: {
+        Args: {
+          p_admin_id: string
+          p_id: string
+          p_paid: boolean
+          p_reference?: string
+        }
+        Returns: string
+      }
+      boost_request_withdrawal: {
+        Args: { p_amount: number; p_token_hash: string }
+        Returns: string
+      }
+      boost_review_submission: {
+        Args: {
+          p_admin_id: string
+          p_approve: boolean
+          p_id: string
+          p_note?: string
+        }
+        Returns: string
+      }
+      boost_session_promoter: {
+        Args: { p_token_hash: string }
+        Returns: string
+      }
+      boost_submit: {
+        Args: {
+          p_action: string
+          p_campaign_id: string
+          p_comment: string
+          p_handle: string
+          p_proof_path: string
+          p_token_hash: string
+        }
+        Returns: string
+      }
       card_adjust_member: {
         Args: {
           p_admin_id: string

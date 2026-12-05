@@ -1,0 +1,1 @@
+-- Apply the existing pending Guru Boost migration unchanged.
