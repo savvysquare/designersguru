@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ExternalLink, Loader2, MapPin } from "lucide-react";
 import { CardHeader, StatusPill } from "@/components/card/CardUI";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { ACTION_LABEL, PLATFORM_LABEL, boostPublic, naira, type BoostAction, type Platform, type Scope } from "@/lib/boost";
 
 type Report = {
@@ -41,10 +42,15 @@ export default function BoostReport() {
                 <div className="flex justify-between text-sm"><span className="font-bold">{ACTION_LABEL[a as BoostAction]}s</span><span className="font-mono">{v.approved} / {v.target}{v.pending ? <span className="text-muted-foreground"> (+{v.pending} being checked)</span> : null}</span></div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${v.target ? Math.min(100, (v.approved / v.target) * 100) : 0}%` }} /></div>
               </div>))}</div>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <a href="/boost" className="rounded-2xl bg-foreground p-4 text-background"><p className="text-sm font-extrabold">Boost your next post</p><p className="mt-1 text-xs text-background/70">Regular clients are launched first.</p></a>
+              <a href="/card" className="rounded-2xl border border-border bg-card p-4"><p className="text-sm font-extrabold">Pay faster with a Guru Card</p><p className="mt-1 text-xs text-muted-foreground">Fund once, boost and buy design at member prices.</p></a>
+            </div>
             <p className="mt-6 text-center text-xs text-muted-foreground">Campaign value {naira(c.client_total)} · Payment {c.payment_status === "unpaid" ? "pending" : "received"} · Updates every 30 seconds</p>
           </>;
         })()}
       </main>
+      <SiteFooter />
     </div>
   );
 }

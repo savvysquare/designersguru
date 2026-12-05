@@ -4,6 +4,8 @@ import { Upload, X, Loader2, CheckCircle2, ArrowLeft, ImageIcon, FileText, Spark
 import { Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/hooks/use-toast";
+import { CardHeader, headerButton } from "@/components/card/CardUI";
+import { SiteFooter } from "@/components/site/SiteFooter";
 
 const PROJECT_TYPES = [
   "Website Design & Development",
@@ -127,11 +129,7 @@ export default function Brief() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="px-6 md:px-[60px] py-6 border-b border-border">
-        <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4" /> Back to Guru Designers
-        </Link>
-      </div>
+      <CardHeader home="/brief" eyebrow="Project brief" action={<a href="/#contact" className={headerButton}>Book a free call</a>} />
 
       <div className="px-6 md:px-[60px] py-16 max-w-3xl mx-auto">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-12">
@@ -144,6 +142,7 @@ export default function Brief() {
           <p className="text-muted-foreground text-lg">
             Takes about 5 minutes. The more you share, the sharper our quote and creative direction — no obligation, no pushy follow-ups.
           </p>
+          <a href="/card" className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left"><span><span className="block text-sm font-bold text-foreground">Pay less for this project</span><span className="text-xs text-muted-foreground">Fund a free Guru Card and get member prices — up to 12% off, plus bonus credit.</span></span><span className="shrink-0 text-xs font-bold text-primary">Guru Card →</span></a>
         </motion.div>
 
         <form onSubmit={handleSubmit} className="space-y-10">
@@ -224,6 +223,7 @@ export default function Brief() {
           </motion.button>
         </form>
       </div>
+      <SiteFooter />
     </div>
   );
 }

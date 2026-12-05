@@ -1,0 +1,27 @@
+# Guru Designers — site structure and update rules
+
+The site is one connected system: **Studio** (/), **Guru Card** (/card), **Guru Boost** (/boost) and **Guru Earn** (/earn).
+Every update must keep these rules.
+
+## 1. Navigation has one source of truth
+- All menus and footers read from `src/lib/site.ts` (`PRODUCTS`, `STUDIO_LINKS`, `START_LINKS`, `CONTACT`).
+- Adding a page or product: add it to `site.ts` first. Never hard-code a menu or footer list in a page.
+- Homepage uses `Navbar` + `Footer` (which renders `SiteFooter`). Every other page uses `CardHeader` (includes the product menu and mobile menu) and `SiteFooter`, except app-like dashboards with a bottom tab bar (card member area, Earn dashboard, admin).
+
+## 2. Headers must stay sleek
+- One line on every screen size: logo never wraps, controls are equal-height pills (`headerButton`, `headerButtonPrimary`, 36px).
+- On phones keep at most: logo, one action, menu button. Extra controls (currency, secondary links) go into the menu.
+- Pages showing prices pass `showCurrency` to `CardHeader` instead of placing their own currency picker.
+
+## 3. Cross-link every product where it helps the visitor
+- Homepage: hero product chips + the "Everything Guru" section (`GrowthStrip`) must list every product and how they connect (Earn → Card → Spend/Boost → new Earn tasks).
+- /card: "Your card does more" (design, Boost, Earn). /boost: pay with Guru Card + earn instead. /earn: spend earnings on a card + boost your own business. /brief: pay less with a Guru Card. Boost reports: boost again + Guru Card.
+- A new product or feature gets: a `site.ts` entry, a homepage tile, and at least one contextual link from each related product.
+
+## 4. Copy
+- Trust first, never hype: specific numbers, free first steps, clear next action. Only promise what the system or team delivers.
+- Prices are charged in naira; other currencies are estimates marked "≈".
+
+## 5. Forms and mobile
+- Form fields are 16px on phones (no iOS zoom). Phone numbers use `PhoneInput` (country code + number).
+- Check layouts at 375px wide before shipping.

@@ -5,7 +5,8 @@ import { ArrowRight, BadgeCheck, Check, CreditCard, Landmark, QrCode, ShieldChec
 import { supabase } from "@/integrations/supabase/client";
 import { CardHeader, headerButtonPrimary, inputClass, LoadingButton } from "@/components/card/CardUI";
 import { DigitalCard } from "@/components/card/DigitalCard";
-import { CurrencySwitcher, PhoneInput } from "@/components/LocaleControls";
+import { PhoneInput } from "@/components/LocaleControls";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { money, useCurrency } from "@/lib/locale";
 import { memberAction } from "@/lib/card";
 
@@ -61,7 +62,7 @@ export default function CardLanding() {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader action={<div className="flex items-center gap-2"><CurrencySwitcher className="hidden sm:inline-flex" /><a href="#open" className={headerButtonPrimary}>Open my card</a></div>} />
+      <CardHeader showCurrency action={<a href="#open" className={headerButtonPrimary}>Open my card</a>} />
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-12 md:px-[60px] md:pb-28 md:pt-20 lg:grid-cols-[1.05fr_.95fr]">
           <div>
@@ -117,9 +118,19 @@ export default function CardLanding() {
         </section>
 
 
+        <section className="mx-auto max-w-7xl px-5 pb-16 md:px-[60px]">
+          <div className="mb-6"><p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-primary">Your card does more</p><h2 className="mt-2 text-3xl font-extrabold tracking-tight">One balance. Three ways to grow.</h2></div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              { t: "Design at member prices", c: "Brand identity, websites, flyers, motion and AI systems — up to 12% off, paid from your balance.", href: "#apply", cta: "Get my card" },
+              { t: "Boost your posts", c: "Real people like, comment and share your posts — paid straight from your card, launched first for regulars.", href: "/boost", cta: "See Boost prices" },
+              { t: "Earn free credit", c: "Do quick tasks on Guru Earn and move your earnings to your card with a 5% bonus.", href: "/earn", cta: "Start earning" },
+            ].map((x) => <a key={x.t} href={x.href} className="rounded-[24px] border border-border bg-card p-6 transition-transform hover:-translate-y-0.5"><h3 className="text-lg font-extrabold">{x.t}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{x.c}</p><span className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-primary">{x.cta} <ArrowRight className="h-4 w-4" /></span></a>)}
+          </div>
+        </section>
         <section className="mx-auto max-w-4xl px-5 pb-16 md:px-[60px]"><div className="rounded-[24px] bg-pastel-sand p-6 sm:p-8"><h2 className="text-xl font-extrabold">Guru Card terms</h2><ul className="mt-4 space-y-3 text-sm font-medium leading-relaxed text-foreground/70"><li>Credit remains valid for 12 months from your latest approved top-up.</li><li>Unused paid credit can be refunded on request, minus any member discounts already used. Bonus credit is not refundable.</li><li>Approved top-ups and bonuses are added to your ledger; corrections are recorded as new adjustments.</li></ul></div></section>
       </main>
-      <footer className="border-t border-border bg-card px-5 py-8 text-center"><p className="mx-auto max-w-3xl text-xs font-semibold leading-relaxed text-muted-foreground">Guru Card credit can only be spent on Guru Designers services. It is not a bank account or a payment card.</p><p className="mt-3 text-xs text-muted-foreground">Support: +234 814 189 4696 · +234 906 198 9669 · @wearegurudesigners</p></footer>
+      <SiteFooter note="Guru Card credit can only be spent on Guru Designers services, including Guru Boost campaigns. It is not a bank account or a payment card. Top-ups are in naira; other currencies are shown as estimates." />
     </div>
   );
 }

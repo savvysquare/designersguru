@@ -48,6 +48,11 @@ const HeroSection = () => {
             </a>
           </motion.div>
           <p className="mt-4 text-sm font-medium text-foreground/55">Free 20 minutes · You leave with 3 specific fixes, even if we never work together.</p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            {[["Guru Card", "/card", "Save up to 12%"], ["Guru Boost", "/boost", "Real engagement"], ["Guru Earn", "/earn", "Get paid to engage"]].map(([name, href, hint]) => (
+              <a key={href} href={href} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-bold transition-colors hover:border-primary">{name}<span className="font-medium text-foreground/50">· {hint}</span></a>
+            ))}
+          </div>
         </div>
 
         {/* Right Side: Pastel Proof Cards Grid */}

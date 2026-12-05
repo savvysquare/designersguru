@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, BadgeCheck, Crown, Star, MapPin, MessageCircle, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
 import { CardHeader, headerButton, inputClass } from "@/components/card/CardUI";
-import { CurrencySwitcher } from "@/components/LocaleControls";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { money, useCurrency } from "@/lib/locale";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
 import { ACTION_LABEL, PLATFORM_LABEL, SCOPE_LABEL, type BoostAction, type Platform } from "@/lib/boost";
@@ -37,7 +37,7 @@ export default function Boost() {
 
   return (
     <div className="min-h-screen bg-background">
-      <CardHeader home="/boost" eyebrow="Boost" action={<div className="flex items-center gap-2"><CurrencySwitcher /><a href="/earn" className={`${headerButton} hidden sm:inline-flex`}>Earn as a promoter</a></div>} />
+      <CardHeader home="/boost" eyebrow="Boost" showCurrency action={<div className="flex items-center gap-2"><a href="/earn" className={`${headerButton} hidden sm:inline-flex`}>Earn as a promoter</a></div>} />
       <main className="mx-auto max-w-6xl px-5 py-10 md:px-[60px] md:py-16">
         <div className="grid gap-10 lg:grid-cols-[1fr_440px] lg:items-start">
           <div>
@@ -65,6 +65,10 @@ export default function Boost() {
               {[["Like", "₦35–45", "₦20"], ["Follow", "₦25–40", "₦25"], ["Comment", "₦35–45", "₦35"], ["Setup fee", "Often charged", "₦0"], ["Target your town", "Rarely", "Yes"], ["Proof for every action", "Rarely", "Yes"]].map(([a, b, c]) => <div key={a} className="grid grid-cols-3 border-b border-border p-3 text-sm last:border-0"><span className="font-bold">{a}</span><span className="text-muted-foreground">{b}</span><span className="font-bold text-primary">{c}</span></div>)}
               <p className="p-3 text-[11px] text-muted-foreground">Nigerian market rates in naira, checked December 2026. Bot panels are cheaper — and can get your page flagged. We only use real people.</p>
             </div>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <a href="/card" className="rounded-[22px] bg-foreground p-5 text-background transition-transform hover:-translate-y-0.5"><p className="font-extrabold">Pay with your Guru Card</p><p className="mt-1 text-sm text-background/70">Boost straight from your card balance — no transfer each time, and your campaigns count towards Regular status.</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary">Get a free card <ArrowRight className="h-3.5 w-3.5" /></span></a>
+              <a href="/earn" className="rounded-[22px] border border-border bg-card p-5 transition-transform hover:-translate-y-0.5"><p className="font-extrabold">Want to earn instead?</p><p className="mt-1 text-sm text-muted-foreground">Join Guru Earn and get paid for every approved like, follow, comment and share.</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary">Start earning <ArrowRight className="h-3.5 w-3.5" /></span></a>
+            </div>
             <div className="mt-6 rounded-[22px] bg-pastel-sand p-5 text-sm leading-relaxed text-foreground/75">
               <p className="font-extrabold text-foreground">Fair by design</p>
               <p className="mt-2">Around <strong>80% of what you pay goes straight to the real people engaging</strong> with your post — that's why they show up and do it properly. We keep a small share to verify every action and run your campaign. <strong>Your first campaign is half price.</strong></p>
@@ -87,6 +91,7 @@ export default function Boost() {
           </div>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownToLine, ArrowLeft, ArrowRight, CheckCircle2, Copy, Download, History, Landmark, Loader2, LockKeyhole, Minus, Plus, ReceiptText, ShieldCheck, ShoppingBag, Smartphone, Trash2, WalletCards, X } from "lucide-react";
 import { toast } from "sonner";
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
-import { CurrencySwitcher } from "@/components/LocaleControls";
 import { BoostCalculator, type CalculatorValue } from "@/components/boost/BoostCalculator";
 import { PLATFORM_LABEL, type Platform } from "@/lib/boost";
 import { money, useCurrency } from "@/lib/locale";
@@ -110,7 +109,7 @@ export default function CardMember() {
 
   return (
     <div className="min-h-screen bg-background pb-24 md:pb-8">
-      <CardHeader eyebrow="Member card" action={<div className="flex items-center gap-2"><CurrencySwitcher /><button onClick={lock} aria-label="Lock card" className={headerButton}><LockKeyhole className="h-3.5 w-3.5" /><span className="hidden sm:inline">Lock card</span><span className="sm:hidden">Lock</span></button></div>} />
+      <CardHeader eyebrow="Member card" showCurrency action={<div className="flex items-center gap-2"><button onClick={lock} aria-label="Lock card" className={headerButton}><LockKeyhole className="h-3.5 w-3.5" /><span className="hidden sm:inline">Lock card</span><span className="sm:hidden">Lock</span></button></div>} />
       <main className="mx-auto max-w-7xl px-5 py-6 md:px-[60px] md:py-10">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
           <div className="min-w-0">

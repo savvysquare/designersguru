@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { COUNTRIES, CURRENCIES, detectCountry, toInternational, useCurrency } from "@/lib/locale";
-import { inputClass } from "@/components/card/CardUI";
+// Same look as the shared form fields (kept local to avoid a circular import with CardUI).
+const inputClass = "w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10";
 
 /** Small currency picker for page headers. Prices are charged in naira; others are live estimates. */
 export function CurrencySwitcher({ className = "" }: { className?: string }) {

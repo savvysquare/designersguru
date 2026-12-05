@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { CardHeader, EmptyState, headerButton, inputClass, LoadingButton, StatusPill } from "@/components/card/CardUI";
 import { PhoneInput } from "@/components/LocaleControls";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import {
   ACTION_LABEL, NIGERIA_STATES, PLATFORM_LABEL, compressScreenshot, naira, promoterAction, registeredHandle, taskCode, TIER_LABEL, TIER_RANGE, tierFromFollowers, VERIFIED_PLATFORMS, whatsappAlertsUrl, type Tier,
   type BoostAction, type PromoterDashboard, type Task,
@@ -146,7 +147,12 @@ function Welcome({ onSignedIn }: { onSignedIn: (token: string) => void }) {
           <LoadingButton loading={busy} type="submit" className="w-full">{mode === "join" ? "Start earning — it's free" : "Sign in"} <ArrowRight className="h-4 w-4" /></LoadingButton>
           {mode === "join" && <p className="text-center text-[11px] leading-relaxed text-muted-foreground">Use your real accounts only. Fake accounts, bots or unliking after payment lead to removal and lost earnings.</p>}
         </form>
+        <div className="mt-6 grid gap-3">
+          <a href="/card" className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4"><span><span className="block text-sm font-bold">Spend earnings on Guru Designers</span><span className="text-xs text-muted-foreground">Move them to a Guru Card with a 5% bonus — flyers, logos, websites.</span></span><ArrowRight className="h-4 w-4 shrink-0 text-primary" /></a>
+          <a href="/boost" className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4"><span><span className="block text-sm font-bold">Own a business?</span><span className="text-xs text-muted-foreground">Get real people engaging with your own posts on Guru Boost.</span></span><ArrowRight className="h-4 w-4 shrink-0 text-primary" /></a>
+        </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }
