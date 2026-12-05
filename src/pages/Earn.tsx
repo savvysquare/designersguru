@@ -213,6 +213,7 @@ function WalletPanel({ data, session, onDone }: { data: PromoterDashboard; sessi
   }
   return (
     <div className="space-y-5">
+      <MoveToCard data={data} session={session} onDone={onDone} />
       <form onSubmit={withdraw} className="space-y-3 rounded-[24px] border border-border bg-card p-5">
         <p className="flex items-center gap-2 font-extrabold"><Banknote className="h-5 w-5 text-primary" /> Withdraw</p>
         {hasBank ? <p className="text-sm text-muted-foreground">To {p.account_name} · {p.bank_name} · {p.account_number}</p> : <p className="rounded-xl bg-pastel-orange p-3 text-sm">Add your bank details in <strong>Profile</strong> first.</p>}
@@ -256,6 +257,37 @@ function ProfilePanel({ data, session, onDone }: { data: PromoterDashboard; sess
       <div className="grid grid-cols-2 gap-2"><input inputMode="numeric" pattern="\d{10}" maxLength={10} value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value.replace(/\D/g, "") })} className={`${inputClass} font-mono`} placeholder="Account number" /><input value={f.accountName} onChange={set("accountName")} className={inputClass} placeholder="Account name" /></div>
       <p className="text-[11px] text-muted-foreground">The account name must match your name, or payouts may be held.</p>
       <LoadingButton loading={busy} type="submit" className="w-full">Save</LoadingButton>
+    </form>
+  );
+}
+
+/* ---------- Spend earnings on Guru Designers ---------- */
+function MoveToCard({ data, session, onDone }: { data: PromoterDashboard; session: string; onDone: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const bonus = Number(data.settings.card_transfer_bonus ?? 0);
+  const kobo = Math.round(Number(amount || 0) * 100);
+  async function move(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true);
+    try {
+      const r = await promoterAction<{ moved: number; bonus: number; card_code: string; created: boolean }>("move-to-card", { session, amountKobo: kobo });
+      toast.success(`${naira(r.moved + r.bonus)} added to your Guru Card${r.created ? ` (new card ${r.card_code} — open it with your phone number and this same PIN)` : ""}.`);
+      setAmount(""); onDone();
+    } catch (e) { toast.error(err(e)); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={move} className="space-y-3 rounded-[24px] bg-foreground p-5 text-background">
+      <p className="font-extrabold">Spend it on Guru Designers{bonus > 0 && <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-[11px] text-primary-foreground">+{bonus}% bonus</span>}</p>
+      <p className="text-sm text-background/70">Move earnings to your Guru Card and get {bonus > 0 ? `${bonus}% extra credit` : "member prices"} on flyers, logos, websites, videos — or to boost your own posts. Instant, no fees.</p>
+      {data.card ? <p className="text-xs text-background/60">Your card: <span className="font-mono">{data.card.card_code}</span> · {data.card.tier}</p> : <p className="text-xs text-background/60">No card yet — we'll create one for you instantly, using this phone number and PIN.</p>}
+      <div className="flex gap-2">
+        <input required type="number" min="1" step="0.01" max={data.balance / 100} value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full min-w-0 rounded-2xl border border-background/20 bg-background/10 px-4 py-3 font-mono text-background outline-none placeholder:text-background/40 focus:border-primary" placeholder="Amount (₦)" />
+        <button type="button" onClick={() => setAmount(String(data.balance / 100))} className="shrink-0 rounded-full border border-background/30 px-4 text-xs font-bold">All</button>
+      </div>
+      {kobo > 0 && <p className="text-xs text-background/70">Your card gets <span className="font-mono font-semibold text-background">{naira(kobo + Math.floor((kobo * bonus) / 100))}</span></p>}
+      <LoadingButton loading={busy} disabled={data.balance <= 0} type="submit" className="w-full">Move to my Guru Card</LoadingButton>
+      {data.card && <a href={`/card/${data.card.card_code}`} className="block text-center text-xs font-bold text-primary">Open my Guru Card →</a>}
     </form>
   );
 }

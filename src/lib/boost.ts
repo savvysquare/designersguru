@@ -5,7 +5,7 @@ export type Scope = "general" | "state" | "city";
 export type Platform = "facebook" | "instagram" | "tiktok" | "x" | "youtube" | "other";
 
 export type PricingRow = { action: BoostAction; label: string; client_price: number; promoter_pay: number; sort: number; active: boolean };
-export type BoostSettings = { state_multiplier: number; city_multiplier: number; management_fee: number; transfer_fee: number; daily_task_cap: number };
+export type BoostSettings = { state_multiplier: number; city_multiplier: number; management_fee: number; transfer_fee: number; daily_task_cap: number; card_transfer_bonus?: number };
 export type CampaignActions = Partial<Record<BoostAction, { target: number; client: number; pay: number }>>;
 
 export type Campaign = {
@@ -42,6 +42,7 @@ export type Task = {
 export type PromoterDashboard = {
   promoter: Promoter; balance: number; pending: number; lifetime: number; tasks: Task[];
   submissions: (Submission & { campaign_title: string })[]; ledger: LedgerRow[]; withdrawals: Withdrawal[]; settings: BoostSettings;
+  card: { id: string; card_code: string | null; tier: string; status: string } | null;
 };
 
 export const ACTIONS: BoostAction[] = ["like", "follow", "comment", "share"];

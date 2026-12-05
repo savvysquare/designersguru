@@ -77,6 +77,7 @@ export type DashboardData = {
   topups: TopupRequest[];
   settings: CardSettings;
   products: CardProduct[];
+  boostCampaigns?: { id: string; title: string; platform: string; status: string; client_total: number; created_at: string }[];
 };
 
 export const formatNaira = (kobo: number) => `₦${Math.round(Number(kobo) / 100).toLocaleString("en-NG")}`;

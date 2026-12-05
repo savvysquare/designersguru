@@ -1,6 +1,6 @@
 import { z } from "npm:zod@3.25.76";
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { corsHeaders, json, randomSessionToken, service, sha256 } from "../_shared/card.ts";
+import { corsHeaders, json, randomCardCode, randomSessionToken, service, sha256 } from "../_shared/card.ts";
 import { isTrusted, maybeWelcomeBonus, normalisePhone, promoterFromSession, uploadProof } from "../_shared/boost.ts";
 
 const Pin = z.string().regex(/^\d{4,6}$/);
@@ -89,7 +89,7 @@ async function dashboard(body: unknown) {
     db.from("boost_submissions").select("id,campaign_id,promoter_id,action,handle_used,comment_text,proof_path,payout,status,review_note,created_at,campaign:boost_campaigns(title)").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(200),
     db.from("boost_withdrawals").select("*").eq("promoter_id", promoterId).order("created_at", { ascending: false }).limit(50),
     db.from("boost_campaigns").select("id,title,platform,post_url,instructions,suggested_comments,scope,target_state,target_city,actions,ends_at").eq("status", "active").order("created_at", { ascending: false }).limit(100),
-    db.from("boost_settings").select("state_multiplier,city_multiplier,management_fee,transfer_fee,daily_task_cap").eq("id", true).single(),
+    db.from("boost_settings").select("state_multiplier,city_multiplier,management_fee,transfer_fee,daily_task_cap,card_transfer_bonus").eq("id", true).single(),
   ]);
   for (const r of [promoter, ledger, subs, withdrawals, campaigns, settings]) if (r.error) throw r.error;
   const me = promoter.data!;
@@ -119,8 +119,9 @@ async function dashboard(body: unknown) {
   const balance = (ledger.data || []).reduce((sum, r) => sum + Number(r.amount), 0);
   const pending = (subs.data || []).filter((s) => s.status === "pending").reduce((sum, s) => sum + Number(s.payout), 0);
   const lifetime = (ledger.data || []).filter((r) => r.type === "earning").reduce((sum, r) => sum + Number(r.amount), 0);
+  const { data: card } = await db.from("card_members").select("id,card_code,tier,status").eq("phone", me.phone).eq("status", "active").order("created_at", { ascending: true }).limit(1).maybeSingle();
   return json({
-    promoter: me, balance, pending, lifetime, tasks, settings: settings.data, ledger: ledger.data, withdrawals: withdrawals.data,
+    promoter: me, balance, pending, lifetime, tasks, settings: settings.data, card: card || null, ledger: ledger.data, withdrawals: withdrawals.data,
     submissions: (subs.data || []).map(({ campaign, ...s }) => ({ ...s, campaign_title: (campaign as { title?: string } | null)?.title || "Task" })),
   });
 }
@@ -164,6 +165,33 @@ async function updateProfile(body: unknown) {
   return json({ success: true });
 }
 
+const MoveSchema = SessionSchema.extend({ amountKobo: z.number().int().min(1).max(100_000_000_000) });
+
+/** Moves earnings to the promoter's Guru Card. Creates a free card (same phone and PIN) if they don't have one. */
+async function moveToCard(body: unknown) {
+  const parsed = MoveSchema.safeParse(body);
+  if (!parsed.success) return json({ error: "Enter a valid amount." }, 400);
+  const { db, promoterId, tokenHash } = await promoterFromSession(parsed.data.session);
+  const { data: p, error: pErr } = await db.from("boost_promoters").select("full_name,phone,email,pin_hash").eq("id", promoterId).single();
+  if (pErr) throw pErr;
+  let { data: card } = await db.from("card_members").select("id,card_code").eq("phone", p.phone).eq("status", "active").order("created_at", { ascending: true }).limit(1).maybeSingle();
+  let created = false;
+  if (!card) {
+    for (let attempt = 0; attempt < 5 && !card; attempt++) {
+      const { data, error } = await db.from("card_members").insert({
+        business_name: p.full_name, contact_name: p.full_name, phone: p.phone, email: p.email || `${p.phone}@earn.designers.guru`,
+        pin_hash: p.pin_hash, status: "active", card_code: randomCardCode(),
+      }).select("id,card_code").single();
+      if (!error) { card = data; created = true; }
+      else if (error.code !== "23505") throw error;
+    }
+    if (!card) throw new Error("Could not create your Guru Card. Please try again.");
+  }
+  const { data, error } = await db.rpc("boost_move_to_card", { p_token_hash: tokenHash, p_amount: parsed.data.amountKobo, p_member_id: card.id });
+  if (error) return json({ error: error.message }, 400);
+  return json({ ...data, created, card_code: card.card_code }, 201);
+}
+
 async function withdraw(body: unknown) {
   const parsed = WithdrawSchema.safeParse(body);
   if (!parsed.success) return json({ error: "Enter a valid amount." }, 400);
@@ -184,6 +212,7 @@ Deno.serve(async (req) => {
     if (action === "submit") return await submit(body);
     if (action === "update-profile") return await updateProfile(body);
     if (action === "withdraw") return await withdraw(body);
+    if (action === "move-to-card") return await moveToCard(body);
     if (action === "logout") {
       const parsed = SessionSchema.safeParse(body);
       if (parsed.success) await service().from("boost_sessions").delete().eq("token_hash", await sha256(parsed.data.session));

@@ -14,6 +14,16 @@ const PurchaseSchema = SessionSchema.extend({
   notes: z.string().trim().max(1000).optional(),
 });
 const ChangePinSchema = SessionSchema.extend({ currentPin: z.string().regex(/^\d{4,6}$/), newPin: z.string().regex(/^\d{4,6}$/) });
+const BoostSchema = SessionSchema.extend({
+  title: z.string().trim().max(120).optional(),
+  platform: z.enum(["facebook", "instagram", "tiktok", "x", "youtube", "other"]),
+  postUrl: z.string().trim().url().max(500),
+  scope: z.enum(["general", "state", "city"]),
+  state: z.string().trim().max(40).optional(),
+  city: z.string().trim().max(60).optional(),
+  targets: z.record(z.enum(["like", "follow", "comment", "share"]), z.number().int().min(0).max(100000)),
+  notes: z.string().trim().max(500).optional(),
+});
 const CounterSchema = SessionSchema.extend({ amountKobo: z.number().int().min(100).max(100000000000), note: z.string().trim().max(300).optional() });
 
 async function unlock(body: unknown) {
@@ -76,9 +86,10 @@ async function dashboard(body: unknown) {
     db.from("card_settings").select("bank_name,account_name,account_number,bronze_discount,silver_discount,gold_discount,silver_threshold,gold_threshold").eq("id", true).single(),
     db.from("card_products").select("id,name,description,category,regular_price,image_url,active").eq("active", true).order("created_at", { ascending: true }),
     ]);
+  const { data: boostCampaigns } = await db.from("boost_campaigns").select("id,title,platform,status,client_total,created_at").eq("client_member_id", memberId).order("created_at", { ascending: false }).limit(50);
   if (member.error) throw member.error;
   const balance = (ledger.data || []).reduce((sum, row) => sum + Number(row.amount), 0);
-  return json({ member: member.data, balance, ledger: ledger.data || [], orders: orders.data || [], topups: topups.data || [], settings: settings.data, products: products.data || [] });
+  return json({ member: member.data, balance, ledger: ledger.data || [], orders: orders.data || [], topups: topups.data || [], settings: settings.data, products: products.data || [], boostCampaigns: boostCampaigns || [] });
 }
 
 async function fund(body: unknown) {
@@ -129,6 +140,18 @@ Deno.serve(async (req) => {
       if (error) throw error;
       await db.from("card_sessions").delete().eq("member_id", memberId).neq("token_hash", tokenHash);
       return json({ success: true });
+    }
+    if (action === "buy-boost") {
+      const parsed = BoostSchema.safeParse(body);
+      if (!parsed.success) return json({ error: "Check your post link and quantities." }, 400);
+      const i = parsed.data;
+      const { tokenHash } = await memberFromSession(i.session);
+      const { data, error } = await service().rpc("card_buy_boost", {
+        p_token_hash: tokenHash, p_title: i.title || "", p_platform: i.platform, p_post_url: i.postUrl, p_scope: i.scope,
+        p_state: i.state || null, p_city: i.city || null, p_targets: i.targets, p_notes: i.notes || null,
+      });
+      if (error) return json({ error: error.message.includes("Insufficient") ? "Your card balance is too low for this campaign. Top up or reduce the numbers." : error.message }, 400);
+      return json(data, 201);
     }
     if (action === "counter-charge") {
       const parsed = CounterSchema.safeParse(body);
