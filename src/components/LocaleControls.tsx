@@ -23,11 +23,11 @@ export function PhoneInput({ onChange, placeholder = "Phone number", required = 
   const country = COUNTRIES.find((c) => c.iso === iso) || COUNTRIES[0];
   useEffect(() => { onChange(local.trim() ? toInternational(country.dial, local) : ""); }, [iso, local]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex gap-2">
-      <select aria-label="Country code" value={iso} onChange={(e) => { setTouched(true); setIso(e.target.value); }} className={`${inputClass} w-[118px] shrink-0 px-3`}>
+    <div className="flex w-full min-w-0 gap-2">
+      <select aria-label="Country code" value={iso} onChange={(e) => { setTouched(true); setIso(e.target.value); }} className="w-[112px] flex-none rounded-2xl border border-border bg-card px-2.5 py-3.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/10">
         {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{c.flag} +{c.dial}</option>)}
       </select>
-      <input required={required} type="tel" inputMode="tel" autoComplete="tel-national" value={local} onChange={(e) => setLocal(e.target.value)} className={inputClass} placeholder={placeholder} />
+      <input required={required} type="tel" inputMode="tel" autoComplete="tel-national" value={local} onChange={(e) => setLocal(e.target.value)} className={`${inputClass} min-w-0 flex-1`} placeholder={placeholder} />
     </div>
   );
 }
