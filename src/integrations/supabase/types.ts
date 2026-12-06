@@ -169,8 +169,13 @@ export type Database = {
           email: string | null
           facebook: string | null
           failed_pin_attempts: number
+          followers: NonNullable<Json>
           full_name: string
           id: string
+          influence_note: string | null
+          influence_proofs: string[]
+          influence_status: string
+          influence_tier: string
           instagram: string | null
           phone: string
           pin_hash: string
@@ -179,6 +184,7 @@ export type Database = {
           status: string
           tiktok: string | null
           x_handle: string | null
+          youtube: string | null
         }
         ComputedFields: never
         Insert: {
@@ -190,8 +196,13 @@ export type Database = {
           email?: string | null
           facebook?: string | null
           failed_pin_attempts?: number
+          followers?: NonNullable<Json>
           full_name: string
           id?: string
+          influence_note?: string | null
+          influence_proofs?: string[]
+          influence_status?: string
+          influence_tier?: string
           instagram?: string | null
           phone: string
           pin_hash: string
@@ -200,6 +211,7 @@ export type Database = {
           status?: string
           tiktok?: string | null
           x_handle?: string | null
+          youtube?: string | null
         }
         Update: {
           account_name?: string | null
@@ -210,8 +222,13 @@ export type Database = {
           email?: string | null
           facebook?: string | null
           failed_pin_attempts?: number
+          followers?: NonNullable<Json>
           full_name?: string
           id?: string
+          influence_note?: string | null
+          influence_proofs?: string[]
+          influence_status?: string
+          influence_tier?: string
           instagram?: string | null
           phone?: string
           pin_hash?: string
@@ -220,6 +237,7 @@ export type Database = {
           status?: string
           tiktok?: string | null
           x_handle?: string | null
+          youtube?: string | null
         }
         Relationships: []
       }
@@ -263,6 +281,7 @@ export type Database = {
           daily_task_cap: number
           id: boolean
           management_fee: number
+          platform_multipliers: NonNullable<Json>
           state_multiplier: number
           transfer_fee: number
           updated_at: string
@@ -274,6 +293,7 @@ export type Database = {
           daily_task_cap?: number
           id?: boolean
           management_fee?: number
+          platform_multipliers?: NonNullable<Json>
           state_multiplier?: number
           transfer_fee?: number
           updated_at?: string
@@ -284,6 +304,7 @@ export type Database = {
           daily_task_cap?: number
           id?: boolean
           management_fee?: number
+          platform_multipliers?: NonNullable<Json>
           state_multiplier?: number
           transfer_fee?: number
           updated_at?: string

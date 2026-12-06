@@ -57,6 +57,20 @@
       "when": 1796540000000,
       "tag": "0007_mega_promoters",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796540000001,
+      "tag": "0008_platform_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796540000002,
+      "tag": "0009_mega_promoters",
+      "breakpoints": true
     }
   ]
 }
