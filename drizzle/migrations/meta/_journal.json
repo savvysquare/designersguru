@@ -71,6 +71,13 @@
       "when": 1796540000002,
       "tag": "0009_mega_promoters",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796630484113,
+      "tag": "0010_tighten_selected_rls_access",
+      "breakpoints": true
     }
   ]
 }
