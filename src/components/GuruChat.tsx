@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { LogoMark } from "@/components/site/Logo";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X, Send, MessageCircle, Loader2, ShoppingCart, ChevronDown,
@@ -223,10 +224,7 @@ function InvoiceCard({ data, autoShowPayment }: { data: InvoiceData; autoShowPay
         style={{ background: `linear-gradient(135deg, ${C.copper}0a, ${C.copperGlow}05)`, borderBottom: `1px solid ${C.borderFaint}` }}
       >
         <div className="flex items-center gap-2.5">
-          <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold text-white"
-            style={{ background: `linear-gradient(135deg, ${C.copper}, ${C.copperGlow})` }}
-          >G</div>
+          <LogoMark className="h-8 w-8" />
           <div>
             <p className="text-xs font-semibold" style={{ color: C.text }}>Guru Designers</p>
             <p className="text-[10px]" style={{ color: C.textSecondary }}>Guru Designers</p>

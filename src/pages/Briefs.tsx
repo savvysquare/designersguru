@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { LogoMark } from "@/components/site/Logo";
 import { useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, RefreshCw, LogOut, Loader2, X, Eye, FileText, ExternalLink, ArrowLeft } from "lucide-react";
@@ -131,7 +132,7 @@ export default function Briefs() {
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           <div className="text-center mb-8">
-            <div className="w-16 h-16 rounded-[24px] flex items-center justify-center text-2xl font-bold text-primary-foreground mx-auto mb-4 shadow-xl shadow-primary/20" style={{ background: "linear-gradient(135deg, hsl(25 85% 55%), hsl(35 100% 70%))" }}>G</div>
+            <LogoMark className="mx-auto mb-4 h-16 w-16 drop-shadow-xl" />
             <h1 className="text-2xl font-bold text-foreground">Admin Access</h1>
             <p className="text-muted-foreground text-sm mt-1">Client Briefs</p>
           </div>
@@ -157,8 +158,8 @@ export default function Briefs() {
   return (
     <div className="min-h-screen bg-background">
       <div className="px-6 py-4 flex items-center justify-between border-b border-border sticky top-0 z-30 bg-card/95 backdrop-blur-sm">
-        <div className="font-display font-bold text-base text-foreground tracking-tight">
-          Guru <span className="text-primary">Designers</span>
+        <div className="flex items-center gap-2 font-display font-bold text-base text-foreground tracking-tight">
+          <LogoMark className="h-7 w-7" />Guru <span className="text-primary">Designers</span>
           <span className="ml-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Client Briefs</span>
         </div>
         <div className="flex items-center gap-3">

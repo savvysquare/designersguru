@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Logo } from "@/components/site/Logo";
 import { AnimatePresence, motion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 import { PRODUCTS, STUDIO_LINKS } from "@/lib/site";
@@ -21,9 +22,7 @@ const Navbar = () => {
   return (
     <header className={`fixed left-0 right-0 top-0 z-50 transition-all duration-300 ${scrolled || isOpen ? "border-b border-border bg-white/90 py-3 shadow-sm backdrop-blur-md" : "bg-transparent py-5"}`}>
       <nav className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-6 md:px-[60px]">
-        <a href="/" className="whitespace-nowrap font-display text-xl font-bold tracking-tight text-foreground">
-          Guru<span className="text-primary"> Designers</span>
-        </a>
+        <a href="/" aria-label="Guru Designers home" className="min-w-0"><Logo markClassName="h-8 w-8 sm:h-9 sm:w-9" textClassName="text-lg sm:text-xl" /></a>
 
         <div className="hidden items-center gap-7 lg:flex">
           {desktopLinks.map((link) => (
