@@ -8,7 +8,7 @@ export function SiteFooter({ note }: { note?: string }) {
       <div className="mx-auto max-w-7xl px-5 py-12 md:px-[60px]">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
-            <a href="/" aria-label="Guru Designers home"><Logo markClassName="h-10 w-10" textClassName="text-xl" /></a>
+            <a href="/" aria-label="Guru Designers home"><Logo markClassName="h-10 w-auto" textClassName="text-[24px]" /></a>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">Design that earns trust, credit that saves you money, and real people who make your posts travel.</p>
             <div className="mt-4 space-y-1.5 text-sm font-semibold">
               <a href={CONTACT.whatsapp} target="_blank" rel="noreferrer" className="block hover:text-primary">WhatsApp · {CONTACT.phones[1]}</a>

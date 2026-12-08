@@ -224,7 +224,7 @@ function InvoiceCard({ data, autoShowPayment }: { data: InvoiceData; autoShowPay
         style={{ background: `linear-gradient(135deg, ${C.copper}0a, ${C.copperGlow}05)`, borderBottom: `1px solid ${C.borderFaint}` }}
       >
         <div className="flex items-center gap-2.5">
-          <LogoMark className="h-8 w-8" />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white"><LogoMark className="h-6 w-auto" /></span>
           <div>
             <p className="text-xs font-semibold" style={{ color: C.text }}>Guru Designers</p>
             <p className="text-[10px]" style={{ color: C.textSecondary }}>Guru Designers</p>

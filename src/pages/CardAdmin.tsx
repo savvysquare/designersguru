@@ -520,12 +520,12 @@ async function printCard(member: Pick<CardMember, "business_name" | "card_code" 
   const win = window.open("", "_blank");
   if (!win) { toast.error("Allow pop-ups to print the card."); return; }
   win.document.write(`<!doctype html><html><head><title>Guru Card - ${esc(member.business_name)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&family=Plus+Jakarta+Sans:wght@500;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
 @page{size:A4;margin:15mm}body{font-family:"Plus Jakarta Sans",sans-serif;display:flex;flex-direction:column;align-items:center;gap:10mm;padding:10mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .card{width:85.6mm;height:54mm;border-radius:3.5mm;box-sizing:border-box;padding:5mm;position:relative;overflow:hidden;background:#141414;color:#fff}
 .ring{position:absolute;right:-14mm;top:-16mm;width:46mm;height:46mm;border-radius:50%;border:9mm solid rgba(234,120,46,.28)}
-.brand{font-weight:800;font-size:4.2mm;display:flex;align-items:center;gap:1.6mm}.brand .mk{display:inline-flex;width:6mm;height:6mm}.brand .mk svg{width:100%;height:100%}.brand b{font-weight:800}.brand span{color:#ea782e}.sub{font-family:"JetBrains Mono",monospace;font-size:2mm;letter-spacing:.25em;opacity:.6;text-transform:uppercase;margin-top:1mm}
+.brand{display:flex;align-items:center;gap:1.8mm}.brand .mk{display:inline-flex;height:7.5mm}.brand .mk svg{height:100%;width:auto}.brand .wm{font-family:Inter,"Plus Jakarta Sans",sans-serif;font-weight:600;font-size:4.3mm;letter-spacing:-0.035em;color:#fff}.brand .wm em{display:inline-block;width:1mm;height:1mm;border-radius:50%;background:#FF4A1C;margin-left:.2mm}.brand span{color:#ea782e}.sub{font-family:"JetBrains Mono",monospace;font-size:2mm;letter-spacing:.25em;opacity:.6;text-transform:uppercase;margin-top:1mm}
 .tier{position:absolute;right:5mm;top:5mm;font-family:"JetBrains Mono",monospace;font-size:2.2mm;font-weight:600;text-transform:uppercase;letter-spacing:.15em;color:#ea782e;border:.3mm solid #ea782e;border-radius:9mm;padding:.8mm 2.5mm}
 .name{position:absolute;left:5mm;bottom:11mm;font-weight:800;font-size:3.6mm;text-transform:uppercase;max-width:70mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .code{position:absolute;left:5mm;bottom:5mm;font-family:"JetBrains Mono",monospace;font-size:3.2mm;letter-spacing:.12em}
@@ -534,7 +534,7 @@ async function printCard(member: Pick<CardMember, "business_name" | "card_code" 
 .note{font-size:3mm;color:#666;text-align:center;max-width:120mm}
 @media print{.note{display:none}}
 </style></head><body>
-<div class="card"><div class="ring"></div><div class="brand"><i class="mk">${LOGO_MARK_SVG}</i><b>Guru<span> Designers</span></b></div><div class="sub">Membership credit</div><div class="tier">${esc(member.tier)}</div><div class="name">${esc(member.business_name)}</div><div class="code">${esc(member.card_code)}</div></div>
+<div class="card"><div class="ring"></div><div class="brand"><i class="mk">${LOGO_MARK_SVG}</i><b class="wm">guru designers<em></em></b></div><div class="sub">Membership credit</div><div class="tier">${esc(member.tier)}</div><div class="name">${esc(member.business_name)}</div><div class="code">${esc(member.card_code)}</div></div>
 <div class="card back"><img src="${qr}" alt="QR"><div class="info"><b>Scan to open your Guru Card</b><br><span class="mono">${esc(member.card_code)}</span><br><br>Support: +234 814 189 4696<br>+234 906 198 9669<br>IG @wearegurudesigners<br><br><span style="font-size:1.9mm;color:#777">Credit for Guru Designers services only. Not a bank card. Keep your PIN private.</span></div></div>
 <p class="note">Print at 100% scale on card stock, cut both sides and glue back-to-back, or send this page to a card printer.</p>
 <script>window.onload=()=>setTimeout(()=>window.print(),600)</script>

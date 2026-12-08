@@ -18,7 +18,7 @@ export function CardHeader({ eyebrow = "Guru Card", action, home = "/card", show
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-5 md:px-[60px]">
         <div className="flex min-w-0 items-center gap-2.5">
-          <a href="/" aria-label="Guru Designers home" className="min-w-0"><Logo markClassName="h-7 w-7 sm:h-8 sm:w-8" textClassName="text-[16px] sm:text-lg" /></a>
+          <a href="/" aria-label="Guru Designers home" className="min-w-0"><Logo markClassName="h-7 w-auto sm:h-8" textClassName="text-[17px] sm:text-[19px]" /></a>
           <a href={home} className="hidden whitespace-nowrap rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-foreground sm:inline-flex">{eyebrow}</a>
         </div>
         <nav aria-label="Guru products" className="hidden items-center gap-1 lg:flex">

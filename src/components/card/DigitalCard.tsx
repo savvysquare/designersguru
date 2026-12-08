@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
-import { LogoMark } from "@/components/site/Logo";
+import { LogoMark, Wordmark } from "@/components/site/Logo";
 import QRCode from "qrcode";
 import { RotateCcw, Wifi } from "lucide-react";
 import { type CardMember } from "@/lib/card";
@@ -36,7 +36,7 @@ export function CardFront({ member, balance = 0, showBalance = true, print = fal
       <div className="relative flex h-full flex-col justify-between p-[6cqw]">
         <div className="flex items-start justify-between gap-[2cqw]">
           <div>
-            <p className="flex items-center gap-[1.8cqw] font-display text-[5cqw] font-extrabold leading-none tracking-tight"><LogoMark className="h-[7cqw] w-[7cqw]" /><span>Guru<span className="text-[#ea782e]"> Designers</span></span></p>
+            <p className="flex items-center gap-[2cqw] leading-none"><LogoMark tone="light" paper="#141414" className="h-[8.5cqw] w-auto" /><Wordmark tone="light" className="text-[4.8cqw]" /></p>
             <p className="mt-[1.6cqw] font-mono text-[2.2cqw] uppercase tracking-[0.25em] text-white/60">Membership credit</p>
           </div>
           <span className="rounded-full border border-[#ea782e]/60 bg-[#ea782e]/10 px-[2.6cqw] py-[0.9cqw] font-mono text-[2.4cqw] font-bold uppercase leading-none tracking-[0.18em] text-[#ea782e]">{member.tier}</span>
