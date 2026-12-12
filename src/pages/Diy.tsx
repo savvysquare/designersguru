@@ -83,6 +83,7 @@ export default function Diy() {
   const [stage, setStage] = useState(0);
   const [result, setResult] = useState<DiyResult | null>(null);
   const [open, setOpen] = useState<DiyOption | null>(null);
+  const [handoff, setHandoff] = useState("");
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const k = useMemo(() => DIY_KINDS.find((x) => x.key === kind)!, [kind]);
@@ -116,6 +117,7 @@ export default function Diy() {
     }
     setRunning(true);
     setOpen(null);
+    setHandoff("");
     setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     try {
       const body = {
@@ -131,11 +133,24 @@ export default function Diy() {
       setResult(next);
       try { localStorage.setItem(LAST_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     } catch (e) {
-      toast({ title: "Not quite yet", description: (e as Error).message, variant: "destructive" });
+      // Never leave a customer stuck: hand the brief to a Guru designer instead.
+      setHandoff((e as Error).message);
     } finally { setRunning(false); }
   };
 
   const resultKind = DIY_KINDS.find((x) => x.key === result?.kind) || k;
+  const briefLink = () => {
+    const lines = [
+      `Hi Guru Designers! Please design this ${k.label.toLowerCase()} for me (from Guru DIY):`,
+      brief.brand && `Brand: ${brief.brand}`, brief.business && `What we do: ${brief.business}`,
+      brief.message && `${k.message.replace("?", "")}: ${brief.message}`, brief.details && `Details: ${brief.details}`,
+      audience && `For: ${audience}`, mood && `Feel: ${mood}`,
+      colourMode === "mine" ? `Colours: ${colours.join(", ")}` : colourMode === "logo" ? "Colours: from my logo" : "",
+      brief.extra && `Also: ${brief.extra}`,
+      ...[...logo, ...past, ...photos].map((u, i) => `File ${i + 1}: ${u.url}`),
+    ].filter(Boolean);
+    return `${CONTACT.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
+  };
   const finishLink = (o: DiyOption) => `${CONTACT.whatsapp}?text=${encodeURIComponent(`Hi Guru Designers! I made this on Guru DIY and I'd like it finished (print-ready / editable files):\n${o.title}\n${o.url}\nRef: ${result?.id || ""}`)}`;
 
   return (
@@ -238,7 +253,19 @@ export default function Diy() {
             </div>
           )}
 
-          {!running && result && (
+          {!running && handoff && (
+            <div className="rounded-[28px] border border-border bg-card p-6 md:p-8">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-pastel-orange"><MessageCircle className="h-5 w-5 text-primary" /></span>
+              <h2 className="mt-4 text-2xl font-bold">Let a Guru designer take it from here.</h2>
+              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{handoff} Your brief is ready — send it to our team on WhatsApp in one tap and a designer will start on it, with your files attached.</p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <a href={briefLink()} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground"><MessageCircle className="h-4 w-4" /> Send my brief to Guru</a>
+                <button type="button" onClick={() => run()} className="inline-flex h-12 items-center gap-2 rounded-full border border-border bg-background px-6 text-sm font-bold"><RefreshCw className="h-4 w-4" /> Try again</button>
+              </div>
+            </div>
+          )}
+
+          {!running && !handoff && result && (
             <div>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
