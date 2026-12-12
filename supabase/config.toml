@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.boost-public]
 verify_jwt = false
+
+[functions.diy-design]
+verify_jwt = false

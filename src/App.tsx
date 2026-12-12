@@ -7,6 +7,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import Checkout from "./pages/Checkout";
 import Orders from "./pages/Orders";
+import Diy from "./pages/Diy";
 import Brief from "./pages/Brief";
 import Briefs from "./pages/Briefs";
 import CardLanding from "./pages/CardLanding";
@@ -31,6 +32,7 @@ const App = () => (
           <Route path="/orders" element={<Orders />} />
           <Route path="/brief" element={<Brief />} />
           <Route path="/briefs" element={<Briefs />} />
+          <Route path="/diy" element={<Diy />} />
           <Route path="/card" element={<CardLanding />} />
           <Route path="/card/admin" element={<CardAdmin />} />
           <Route path="/card/:code" element={<CardMember />} />

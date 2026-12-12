@@ -24,7 +24,7 @@ const Navbar = () => {
       <nav className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-6 md:px-[60px]">
         <a href="/" aria-label="Guru Designers home" className="min-w-0"><Logo markClassName="h-8 w-auto sm:h-9" textClassName="text-[19px] sm:text-[22px]" /></a>
 
-        <div className="hidden items-center gap-7 lg:flex">
+        <div className="hidden items-center gap-6 xl:flex">
           {desktopLinks.map((link) => (
             <a key={link.label} href={link.href} className="whitespace-nowrap text-[14px] font-semibold text-muted-foreground transition-colors duration-200 hover:text-foreground">
               {link.label}
@@ -37,7 +37,7 @@ const Navbar = () => {
             Book a free call
           </a>
           <button onClick={() => setIsOpen(!isOpen)} aria-label={isOpen ? "Close menu" : "Open menu"} aria-expanded={isOpen}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-secondary lg:hidden">
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-secondary xl:hidden">
             {isOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
@@ -45,7 +45,7 @@ const Navbar = () => {
 
       <AnimatePresence>
         {isOpen && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden border-b border-border bg-white lg:hidden">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden border-b border-border bg-white xl:hidden">
             <div className="mx-auto max-w-7xl space-y-5 px-6 py-5 md:px-[60px]">
               <div className="grid gap-2 sm:grid-cols-2">
                 {PRODUCTS.filter((p) => p.key !== "studio").map((p) => (

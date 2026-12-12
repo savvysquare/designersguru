@@ -1,11 +1,12 @@
 import { motion } from "framer-motion";
-import { ArrowRight, CreditCard, Megaphone, Palette, Repeat, Smartphone } from "lucide-react";
+import { ArrowRight, CreditCard, Megaphone, Palette, Repeat, Smartphone, Wand2 } from "lucide-react";
 import { money, useCurrency } from "@/lib/locale";
 
 /** Homepage overview of everything Guru offers and how the pieces connect. */
 const GrowthStrip = () => {
   useCurrency();
   const tiles = [
+    { icon: Wand2, tag: "Guru DIY", title: "Brief in. Four finished designs out.", body: "Flyers, posts, logos, invites and more — write a simple brief, add your logo, and pick from four designer-standard options in about a minute. No prompts, no design skills.", cta: "Design it now", href: "/diy", tone: "bg-pastel-peach sm:col-span-2" },
     { icon: Palette, tag: "Studio", title: "Brand, websites & AI systems", body: "Senior designers build the brand, the site and the automations that make customers trust you sooner.", cta: "Send a brief", href: "/brief", tone: "bg-pastel-sand" },
     { icon: CreditCard, tag: "Guru Card", title: "Pay less on every project", body: "Top up once, get member prices — up to 12% off — plus bonus credit on every top-up. Free, no monthly fee.", cta: "Get my free card", href: "/card", tone: "bg-foreground text-background" },
     { icon: Megaphone, tag: "Guru Boost", title: `Real people on your posts, from ${money(2000)} a like`, body: "Platforms push posts that get real early engagement. Verified Nigerians — in your city if you like — like, comment and share yours.", cta: "See my price", href: "/boost", tone: "bg-pastel-orange" },

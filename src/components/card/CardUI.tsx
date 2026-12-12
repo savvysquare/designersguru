@@ -21,19 +21,19 @@ export function CardHeader({ eyebrow = "Guru Card", action, home = "/card", show
           <a href="/" aria-label="Guru Designers home" className="min-w-0"><Logo markClassName="h-7 w-auto sm:h-8" textClassName="text-[17px] sm:text-[19px]" /></a>
           <a href={home} className="hidden whitespace-nowrap rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-foreground sm:inline-flex">{eyebrow}</a>
         </div>
-        <nav aria-label="Guru products" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Guru products" className="hidden items-center gap-1 xl:flex">
           {PRODUCTS.map((p) => <a key={p.key} href={p.href} className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${p.match(path) ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"}`}>{p.label}</a>)}
         </nav>
         <div className="flex shrink-0 items-center gap-2">
           {showCurrency && <CurrencySwitcher className="hidden sm:inline-flex" />}
           {action}
-          <button onClick={() => setOpen((v) => !v)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card lg:hidden">
+          <button onClick={() => setOpen((v) => !v)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card xl:hidden">
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-border bg-background/95 backdrop-blur-xl lg:hidden">
+        <div className="border-t border-border bg-background/95 backdrop-blur-xl xl:hidden">
           <div className="mx-auto max-w-7xl space-y-1 px-5 py-4">
             {PRODUCTS.map((p) => (
               <a key={p.key} href={p.href} onClick={() => setOpen(false)} className={`flex items-center gap-3 rounded-2xl p-3 ${p.match(path) ? "bg-secondary" : "hover:bg-secondary/60"}`}>

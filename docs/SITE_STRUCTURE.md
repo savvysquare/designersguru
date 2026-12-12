@@ -15,7 +15,7 @@ Every update must keep these rules.
 
 ## 3. Cross-link every product where it helps the visitor
 - Homepage: hero product chips + the "Everything Guru" section (`GrowthStrip`) must list every product and how they connect (Earn → Card → Spend/Boost → new Earn tasks).
-- /card: "Your card does more" (design, Boost, Earn). /boost: pay with Guru Card + earn instead. /earn: spend earnings on a card + boost your own business. /brief: pay less with a Guru Card. Boost reports: boost again + Guru Card.
+- /card: "Your card does more" (design, Boost, Earn). /boost: pay with Guru Card + earn instead. /earn: spend earnings on a card + boost your own business. /brief: pay less with a Guru Card. /diy: Boost the post, pay less for finishing with a Guru Card, full projects via /brief. Boost reports: boost again + Guru Card.
 - A new product or feature gets: a `site.ts` entry, a homepage tile, and at least one contextual link from each related product.
 
 ## 4. Copy
@@ -25,3 +25,10 @@ Every update must keep these rules.
 ## 5. Forms and mobile
 - Form fields are 16px on phones (no iOS zoom). Phone numbers use `PhoneInput` (country code + number).
 - Check layouts at 375px wide before shipping.
+
+## Guru DIY (/diy)
+- Users write a BRIEF, never a prompt. The platform makes the design decisions.
+- Flow: pick a format (flyer, social, story, logo, business card, banner, invite, thumbnail) -> plain-language brief -> optional chips (audience, mood, colours) -> optional uploads (logo, past designs, photos) -> one click -> 4 finished options.
+- Backend: supabase/functions/diy-design. An art-director model (gemini-2.5-pro) fixes the copy and picks 4 directions from the inspiration base in supabase/functions/_shared/diy-styles.ts. The image model (gemini-3-pro-image, falling back to 2.5-flash-image) renders all 4 in parallel.
+- Storage (brief-uploads bucket): diy/uploads, diy/results, diy/jobs/{day}/{id}.json (one record per run), diy/usage (6 free runs per visitor per day).
+- To grow the inspiration base, add entries to DIY_STYLES. To add a format, add it to both DIY_FORMATS and src/lib/diy.ts.
