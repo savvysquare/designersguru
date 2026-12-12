@@ -13,3 +13,11 @@
 - [x] Tighten selected table access and limit public service reads to active rows
 - [ ] Confirm private handling for brief uploads before changing existing file access
 - [x] Re-scan and update only the requested findings; nine are cleared
+
+## Public domain privacy
+
+- [x] Remove the public team-profile link hosted on a Lovable-branded address
+- [x] Confirm the exact custom domain: designers.guru
+- [ ] Connect designers.guru to the published site (blocked by the current Free plan)
+- [x] Update canonical, social, sitemap and robots URLs to designers.guru
+- [ ] Verify the custom domain is live and primary after connection

@@ -13,4 +13,4 @@ Allow: /
 User-agent: *
 Allow: /
 
-Sitemap: https://designersguru.lovable.app/sitemap.xml
+Sitemap: https://designers.guru/sitemap.xml

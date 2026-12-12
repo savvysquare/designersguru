@@ -15,7 +15,7 @@ const team = [
     role: "Head of Design",
     owns: "Owns identity, interface and everything that ships to production.",
     image: teamTimi,
-    xProfile: "https://timistudio.lovable.app",
+    xProfile: null,
   },
 ];
 
@@ -76,14 +76,16 @@ const AboutSection = () => {
                   {member.role}
                 </p>
                 <p className="text-base font-medium text-foreground/70 leading-relaxed mb-4">{member.owns}</p>
-                <a
-                  href={member.xProfile}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-semibold underline underline-offset-4 hover:text-primary transition-colors"
-                >
-                  View Profile
-                </a>
+                {member.xProfile && (
+                  <a
+                    href={member.xProfile}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold underline underline-offset-4 hover:text-primary transition-colors"
+                  >
+                    View Profile
+                  </a>
+                )}
               </div>
             </motion.div>
           ))}
