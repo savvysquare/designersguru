@@ -81,14 +81,22 @@ export const DIY_STYLES: DiyStyle[] = [
     layout: "emblem centred with name curved or banded", bestFor: ["logo", "school", "church", "food", "club", "heritage"] },
 ];
 
-/** Output formats per category. ratio goes into the image prompt. */
-export const DIY_FORMATS: Record<string, { label: string; ratio: string; brief: string }> = {
-  logo: { label: "logo", ratio: "1:1 square", brief: "a professional logo design presented flat on a clean plain background, centred with generous space, vector-like crisp edges, no mockups, no extra text beyond the brand name and optional tagline" },
-  flyer: { label: "flyer", ratio: "4:5 portrait", brief: "a print and WhatsApp-ready promotional flyer" },
-  social: { label: "social media post", ratio: "1:1 square", brief: "a scroll-stopping Instagram/Facebook feed post" },
-  story: { label: "status / story", ratio: "9:16 tall vertical", brief: "a WhatsApp status / Instagram story design with key text inside the central safe area" },
-  card: { label: "business card", ratio: "16:10 landscape", brief: "a flat front-of-business-card design (not a mockup), print-ready with safe margins" },
-  banner: { label: "banner", ratio: "16:9 wide landscape", brief: "a wide banner / billboard / web header readable from a distance" },
-  invite: { label: "event invitation", ratio: "4:5 portrait", brief: "an elegant event invitation card" },
-  thumbnail: { label: "YouTube thumbnail", ratio: "16:9 wide landscape", brief: "a high-click YouTube thumbnail with 3–5 huge words maximum and a strong focal point" },
+/** Output formats per category: exact SVG canvas size per format. */
+export const DIY_FORMATS: Record<string, { label: string; w: number; h: number; brief: string }> = {
+  logo: { label: "logo", w: 1080, h: 1080, brief: "a professional logo (symbol + wordmark lockup) presented flat and centred on a plain light background with generous space. Only the brand name and optional tagline as text. No mockups" },
+  flyer: { label: "flyer", w: 1080, h: 1350, brief: "a print and WhatsApp-ready promotional flyer" },
+  social: { label: "social media post", w: 1080, h: 1080, brief: "a scroll-stopping Instagram/Facebook feed post" },
+  story: { label: "status / story", w: 1080, h: 1920, brief: "a WhatsApp status / Instagram story; keep all text between y=250 and y=1650 (safe area)" },
+  card: { label: "business card", w: 1050, h: 600, brief: "the front of a business card (flat, not a mockup), all text at least 40px inside the edges" },
+  banner: { label: "banner", w: 1920, h: 1080, brief: "a wide banner / billboard / web header readable from a distance" },
+  invite: { label: "event invitation", w: 1080, h: 1350, brief: "an elegant event invitation card" },
+  thumbnail: { label: "YouTube thumbnail", w: 1280, h: 720, brief: "a high-click YouTube thumbnail with 3–5 huge words maximum and a strong focal point" },
+};
+
+/** Fonts the designer may use (embedded into every SVG so it renders identically everywhere). */
+export const DIY_FONTS: Record<string, string> = {
+  "Inter": "400;600;800", "Plus Jakarta Sans": "400;600;800", "Poppins": "400;600;800", "Montserrat": "400;600;800;900",
+  "Space Grotesk": "400;700", "Syne": "600;800", "Bebas Neue": "400", "Anton": "400", "Archivo Black": "400",
+  "Playfair Display": "400;700;900", "DM Serif Display": "400", "Cormorant Garamond": "500;700", "Fraunces": "400;700;900",
+  "Great Vibes": "400", "Pacifico": "400",
 };

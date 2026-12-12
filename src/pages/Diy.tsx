@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Check, Download, ImagePlus, Loader2, Megaphone, MessageCircle, Palette, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowRight, Check, Download, ImagePlus, Loader2, Megaphone, MessageCircle, Palette, PenTool, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/hooks/use-toast";
 import { CardHeader, headerButton, inputClass } from "@/components/card/CardUI";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { CONTACT } from "@/lib/site";
-import { DIY_AUDIENCES, DIY_KINDS, DIY_MOODS, shrinkImage, type DiyOption, type DiyResult } from "@/lib/diy";
+import { DIY_AUDIENCES, DIY_KINDS, DIY_MOODS, shrinkImage, svgToPng, type DiyOption, type DiyResult } from "@/lib/diy";
 
 const LAST_KEY = "guru-diy-last";
 const STAGES = ["Reading your brief", "Polishing your words", "Choosing four design directions", "Designing your options", "Checking spacing, spelling and contrast", "Almost there — final touches"];
@@ -15,22 +15,26 @@ type Upload = { url: string; name: string };
 
 async function uploadFile(file: File, folder: string, keepPng = false): Promise<Upload> {
   const blob = await shrinkImage(file, folder === "logo" ? 1024 : 1600, keepPng);
-  const ext = blob.type === "image/png" ? "png" : blob.type === "image/svg+xml" ? "svg" : "jpg";
+  const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
   const path = `diy/uploads/${folder}/${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage.from("brief-uploads").upload(path, blob, { contentType: blob.type || file.type });
   if (error) throw error;
   return { url: supabase.storage.from("brief-uploads").getPublicUrl(path).data.publicUrl, name: file.name };
 }
 
-async function downloadImage(url: string, name: string) {
+function saveBlob(blob: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function downloadDesign(o: DiyOption, name: string, as: "png" | "svg") {
   try {
-    const blob = await (await fetch(url)).blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${name}.${blob.type.includes("jpeg") ? "jpg" : "png"}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  } catch { window.open(url, "_blank"); }
+    if (as === "svg") return saveBlob(await (await fetch(o.url)).blob(), `${name}.svg`);
+    saveBlob(await svgToPng(o.url, o.w || 1080, o.h || 1080), `${name}.png`);
+  } catch { window.open(o.url, "_blank"); }
 }
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -53,7 +57,7 @@ function UploadSlot({ label, hint, items, max, busy, onPick, onRemove }: { label
           </button>
         )}
       </div>
-      <input ref={ref} type="file" accept="image/*" multiple={max > 1} className="hidden" onChange={(e) => { onPick(Array.from(e.target.files || []).slice(0, max - items.length)); e.target.value = ""; }} />
+      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple={max > 1} className="hidden" onChange={(e) => { onPick(Array.from(e.target.files || []).slice(0, max - items.length)); e.target.value = ""; }} />
       {items.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {items.map((u, i) => (
@@ -90,7 +94,7 @@ export default function Diy() {
   const set = (key: keyof typeof brief, v: string) => setBrief((b) => ({ ...b, [key]: v }));
 
   useEffect(() => {
-    try { const saved = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); if (saved?.options?.length) setResult(saved); } catch { /* ignore */ }
+    try { const saved = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); if (saved?.options?.length && saved.options[0].spec) setResult(saved); } catch { /* ignore */ }
   }, []);
   useEffect(() => {
     if (!running) return;
@@ -124,7 +128,7 @@ export default function Diy() {
         category: variationOf ? result?.kind || kind : kind,
         brief: { ...brief, audience, mood, colours: colourMode === "mine" ? colours.join(", ") : colourMode === "logo" ? "use the colours in my logo" : "" },
         logo: logo[0]?.url, past: past.map((p) => p.url), photos: photos.map((p) => p.url),
-        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], prompt: variationOf.prompt }, copy: result?.copy } : {}),
+        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec }, copy: result?.copy } : {}),
       };
       const { data, error } = await supabase.functions.invoke("diy-design", { body });
       if (error) { const parsed = await error.context?.json?.().catch(() => null); throw new Error(parsed?.error || "Something went wrong. Please try again."); }
@@ -151,6 +155,7 @@ export default function Diy() {
     ].filter(Boolean);
     return `${CONTACT.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
   };
+  const fileName = (o: DiyOption) => `guru-diy-${o.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   const finishLink = (o: DiyOption) => `${CONTACT.whatsapp}?text=${encodeURIComponent(`Hi Guru Designers! I made this on Guru DIY and I'd like it finished (print-ready / editable files):\n${o.title}\n${o.url}\nRef: ${result?.id || ""}`)}`;
 
   return (
@@ -323,12 +328,13 @@ export default function Diy() {
                 <button onClick={() => setOpen(null)} aria-label="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border"><X className="h-4 w-4" /></button>
               </div>
               <img src={open.url} alt={open.title} className="mx-auto mt-4 max-h-[60vh] w-auto rounded-2xl border border-border" />
-              <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                <button onClick={() => downloadImage(open.url, `guru-diy-${open.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`)} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-primary-foreground"><Download className="h-4 w-4" /> Download</button>
-                <a href={finishLink(open)} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-border bg-card text-sm font-bold"><MessageCircle className="h-4 w-4" /> Finish it with Guru</a>
-                <button onClick={() => run(open)} className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-border bg-card text-sm font-bold"><RefreshCw className="h-4 w-4" /> 4 more like this</button>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <button onClick={() => downloadDesign(open, fileName(open), "png")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-primary-foreground"><Download className="h-4 w-4" /> Download</button>
+                <button onClick={() => downloadDesign(open, fileName(open), "svg")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-border bg-card text-sm font-bold"><PenTool className="h-4 w-4" /> Editable SVG</button>
+                <a href={finishLink(open)} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-border bg-card text-sm font-bold"><MessageCircle className="h-4 w-4" /> Finish with Guru</a>
+                <button onClick={() => run(open)} className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-border bg-card text-sm font-bold"><RefreshCw className="h-4 w-4" /> 4 more like it</button>
               </div>
-              <p className="mt-3 text-center text-xs text-muted-foreground">"Finish it with Guru" sends this design to our team on WhatsApp for print-ready and editable files.</p>
+              <p className="mt-3 text-center text-xs text-muted-foreground">Download is a sharp PNG for WhatsApp and Instagram. The SVG is a vector file — print it at any size or edit it in Illustrator, Figma or Canva.</p>
             </motion.div>
           </motion.div>
         )}

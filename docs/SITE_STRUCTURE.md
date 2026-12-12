@@ -29,6 +29,6 @@ Every update must keep these rules.
 ## Guru DIY (/diy)
 - Users write a BRIEF, never a prompt. The platform makes the design decisions.
 - Flow: pick a format (flyer, social, story, logo, business card, banner, invite, thumbnail) -> plain-language brief -> optional chips (audience, mood, colours) -> optional uploads (logo, past designs, photos) -> one click -> 4 finished options.
-- Backend: supabase/functions/diy-design. An art-director model (gemini-2.5-pro) fixes the copy and picks 4 directions from the inspiration base in supabase/functions/_shared/diy-styles.ts. The image model (gemini-3-pro-image, falling back to 2.5-flash-image) renders all 4 in parallel.
+- Backend: supabase/functions/diy-design, powered by Claude via the Anthropic API (secret ANTHROPIC_API_KEY). A Claude art director fixes the copy and picks 4 directions from the inspiration base in supabase/functions/_shared/diy-styles.ts. Then four Claude designers each build an SVG in parallel. Logos, photos and Google Fonts are embedded into each SVG. The page offers a PNG download (rendered at 2x) and an editable SVG.
 - Storage (brief-uploads bucket): diy/uploads, diy/results, diy/jobs/{day}/{id}.json (one record per run), diy/usage (6 free runs per visitor per day).
 - To grow the inspiration base, add entries to DIY_STYLES. To add a format, add it to both DIY_FORMATS and src/lib/diy.ts.
