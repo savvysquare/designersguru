@@ -1,25 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Check, Download, ImagePlus, Loader2, Megaphone, MessageCircle, Palette, PenTool, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowRight, Check, Download, FileText, Link2, Loader2, Megaphone, MessageCircle, Palette, Paperclip, PenTool, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/hooks/use-toast";
-import { CardHeader, headerButton, inputClass } from "@/components/card/CardUI";
+import { CardHeader } from "@/components/card/CardUI";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { CONTACT } from "@/lib/site";
-import { DIY_AUDIENCES, DIY_KINDS, DIY_MOODS, shrinkImage, svgToPng, type DiyOption, type DiyResult } from "@/lib/diy";
+import { DIY_KINDS, shrinkImage, svgToPng, type DiyOption, type DiyResult } from "@/lib/diy";
 
 const LAST_KEY = "guru-diy-last";
-const STAGES = ["Reading your brief", "Polishing your words", "Choosing four design directions", "Designing your options", "Checking spacing, spelling and contrast", "Almost there — final touches"];
+const MAX_FILES = 10;
+const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,.pdf,.docx,.txt,.md,.csv";
+const STAGES = ["Reading everything you sent", "Opening your links and documents", "Polishing your words", "Choosing four design directions", "Designing your options", "Checking spacing, spelling and contrast", "Almost there — final touches"];
 
-type Upload = { url: string; name: string };
+type Upload = { url: string; name: string; type: string; preview?: string };
 
-async function uploadFile(file: File, folder: string, keepPng = false): Promise<Upload> {
-  const blob = await shrinkImage(file, folder === "logo" ? 1024 : 1600, keepPng);
-  const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
-  const path = `diy/uploads/${folder}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from("brief-uploads").upload(path, blob, { contentType: blob.type || file.type });
+const isImage = (f: File) => f.type.startsWith("image/");
+const docType = (f: File) => f.type || (/\.docx$/i.test(f.name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.pdf$/i.test(f.name) ? "application/pdf" : "text/plain");
+
+async function uploadFile(file: File): Promise<Upload> {
+  if (file.size > 15 * 1024 * 1024) throw new Error(`${file.name} is over 15 MB`);
+  const blob: Blob = isImage(file) ? await shrinkImage(file, 1600) : file;
+  const type = isImage(file) ? blob.type || file.type : docType(file);
+  const ext = isImage(file) ? (type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg") : (file.name.split(".").pop() || "txt").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `diy/uploads/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from("brief-uploads").upload(path, blob, { contentType: type });
   if (error) throw error;
-  return { url: supabase.storage.from("brief-uploads").getPublicUrl(path).data.publicUrl, name: file.name };
+  const url = supabase.storage.from("brief-uploads").getPublicUrl(path).data.publicUrl;
+  return { url, name: file.name, type, preview: isImage(file) ? url : undefined };
 }
 
 function saveBlob(blob: Blob, filename: string) {
@@ -37,61 +45,22 @@ async function downloadDesign(o: DiyOption, name: string, as: "png" | "svg") {
   } catch { window.open(o.url, "_blank"); }
 }
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors ${active ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground/80 hover:border-foreground/40"}`}>
-      {active && <Check className="h-3.5 w-3.5" />}{children}
-    </button>
-  );
-}
-
-function UploadSlot({ label, hint, items, max, busy, onPick, onRemove }: { label: string; hint: string; items: Upload[]; max: number; busy: boolean; onPick: (f: File[]) => void; onRemove: (i: number) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <div className="rounded-3xl border border-border bg-card p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><p className="text-sm font-bold">{label}</p><p className="text-xs text-muted-foreground">{hint}</p></div>
-        {items.length < max && (
-          <button type="button" onClick={() => ref.current?.click()} disabled={busy} className={headerButton}>
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />} Add
-          </button>
-        )}
-      </div>
-      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple={max > 1} className="hidden" onChange={(e) => { onPick(Array.from(e.target.files || []).slice(0, max - items.length)); e.target.value = ""; }} />
-      {items.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {items.map((u, i) => (
-            <div key={u.url} className="relative h-16 w-16 overflow-hidden rounded-2xl border border-border bg-secondary">
-              <img src={u.url} alt={u.name} className="h-full w-full object-contain" />
-              <button type="button" onClick={() => onRemove(i)} aria-label="Remove" className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background"><X className="h-3 w-3" /></button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function Diy() {
   const [kind, setKind] = useState("flyer");
-  const [brief, setBrief] = useState({ brand: "", business: "", message: "", details: "", extra: "" });
-  const [audience, setAudience] = useState("");
-  const [mood, setMood] = useState("");
-  const [colourMode, setColourMode] = useState<"guru" | "logo" | "mine">("guru");
-  const [colours, setColours] = useState(["#FF4A1C", "#111111", "#F5F0E8"]);
-  const [logo, setLogo] = useState<Upload[]>([]);
-  const [past, setPast] = useState<Upload[]>([]);
-  const [photos, setPhotos] = useState<Upload[]>([]);
-  const [uploading, setUploading] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<Upload[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState(0);
   const [result, setResult] = useState<DiyResult | null>(null);
   const [open, setOpen] = useState<DiyOption | null>(null);
   const [handoff, setHandoff] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const k = useMemo(() => DIY_KINDS.find((x) => x.key === kind)!, [kind]);
-  const set = (key: keyof typeof brief, v: string) => setBrief((b) => ({ ...b, [key]: v }));
+  const linkCount = useMemo(() => new Set(text.match(/https?:\/\/[^\s<>"')\]]+/g) || []).size, [text]);
 
   useEffect(() => {
     try { const saved = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); if (saved?.options?.length && saved.options[0].spec) setResult(saved); } catch { /* ignore */ }
@@ -99,24 +68,26 @@ export default function Diy() {
   useEffect(() => {
     if (!running) return;
     setStage(0);
-    const t = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), 9000);
+    const t = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), 8000);
     return () => clearInterval(t);
   }, [running]);
 
-  const pick = (folder: string, setter: React.Dispatch<React.SetStateAction<Upload[]>>) => async (files: File[]) => {
-    if (!files.length) return;
-    setUploading(folder);
-    try {
-      const done = await Promise.all(files.map((f) => uploadFile(f, folder, folder === "logo")));
-      setter((cur) => [...cur, ...done]);
-      if (folder === "logo" && colourMode === "guru") setColourMode("logo");
-    } catch { toast({ title: "Upload didn't go through", description: "Please check your connection and try again.", variant: "destructive" }); }
-    finally { setUploading(null); }
+  const addFiles = async (list: File[]) => {
+    const room = MAX_FILES - files.length;
+    if (!list.length) return;
+    if (room <= 0) { toast({ title: `Up to ${MAX_FILES} files`, description: "Remove one to add another." }); return; }
+    const batch = list.slice(0, room);
+    setUploading((n) => n + batch.length);
+    await Promise.all(batch.map(async (f) => {
+      try { const u = await uploadFile(f); setFiles((cur) => [...cur, u]); }
+      catch (e) { toast({ title: "Couldn't add a file", description: (e as Error).message || "Please check your connection and try again.", variant: "destructive" }); }
+      finally { setUploading((n) => n - 1); }
+    }));
   };
 
   const run = async (variationOf?: DiyOption) => {
-    if (!variationOf && !brief.brand.trim() && !brief.message.trim()) {
-      toast({ title: "Tell us a little first", description: "Your brand name or main message is enough to start." });
+    if (!variationOf && !text.trim() && !files.length) {
+      toast({ title: "Drop something in first", description: "A few words, a link, a document or a picture is enough to start." });
       return;
     }
     setRunning(true);
@@ -126,37 +97,24 @@ export default function Diy() {
     try {
       const body = {
         category: variationOf ? result?.kind || kind : kind,
-        brief: { ...brief, audience, mood, colours: colourMode === "mine" ? colours.join(", ") : colourMode === "logo" ? "use the colours in my logo" : "" },
-        logo: logo[0]?.url, past: past.map((p) => p.url), photos: photos.map((p) => p.url),
-        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec }, copy: result?.copy } : {}),
+        text, files: files.map(({ url, name, type }) => ({ url, name, type })),
+        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec }, copy: result?.copy, roles: result?.roles } : {}),
       };
       const { data, error } = await supabase.functions.invoke("diy-design", { body });
-      if (error) { const parsed = await error.context?.json?.().catch(() => null); throw new Error(parsed?.error || "Something went wrong. Please try again."); }
+      if (error) { const parsed = await error.context?.json?.().catch(() => null); throw new Error(parsed?.error || "Something went wrong."); }
       if (data?.error) throw new Error(data.error);
       const next: DiyResult = { ...data, kind: body.category };
       setResult(next);
       try { localStorage.setItem(LAST_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     } catch (e) {
-      // Never leave a customer stuck: hand the brief to a Guru designer instead.
       setHandoff((e as Error).message);
     } finally { setRunning(false); }
   };
 
   const resultKind = DIY_KINDS.find((x) => x.key === result?.kind) || k;
-  const briefLink = () => {
-    const lines = [
-      `Hi Guru Designers! Please design this ${k.label.toLowerCase()} for me (from Guru DIY):`,
-      brief.brand && `Brand: ${brief.brand}`, brief.business && `What we do: ${brief.business}`,
-      brief.message && `${k.message.replace("?", "")}: ${brief.message}`, brief.details && `Details: ${brief.details}`,
-      audience && `For: ${audience}`, mood && `Feel: ${mood}`,
-      colourMode === "mine" ? `Colours: ${colours.join(", ")}` : colourMode === "logo" ? "Colours: from my logo" : "",
-      brief.extra && `Also: ${brief.extra}`,
-      ...[...logo, ...past, ...photos].map((u, i) => `File ${i + 1}: ${u.url}`),
-    ].filter(Boolean);
-    return `${CONTACT.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
-  };
   const fileName = (o: DiyOption) => `guru-diy-${o.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   const finishLink = (o: DiyOption) => `${CONTACT.whatsapp}?text=${encodeURIComponent(`Hi Guru Designers! I made this on Guru DIY and I'd like it finished (print-ready / editable files):\n${o.title}\n${o.url}\nRef: ${result?.id || ""}`)}`;
+  const briefLink = () => `${CONTACT.whatsapp}?text=${encodeURIComponent([`Hi Guru Designers! Please design a ${k.label.toLowerCase()} for me (from Guru DIY):`, text.trim(), ...files.map((f, i) => `File ${i + 1} (${f.name}): ${f.url}`)].filter(Boolean).join("\n\n"))}`;
 
   return (
     <div className="min-h-screen bg-background">
@@ -166,84 +124,75 @@ export default function Diy() {
         {/* Hero */}
         <section className="pb-10 pt-12 md:pt-20">
           <div className="tag-label mb-6 inline-flex border border-border bg-white text-foreground"><Sparkles className="mr-1.5 h-3.5 w-3.5 text-primary" /> Guru DIY</div>
-          <h1 className="max-w-4xl text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">Tell us what you need. <span className="text-primary">Pick your favourite design.</span></h1>
+          <h1 className="max-w-4xl text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">Drop in what you have. <span className="text-primary">Pick your favourite design.</span></h1>
           <p className="mt-5 max-w-2xl text-lg font-medium text-foreground/70">
-            Fill a short brief in your own words — just like you'd explain it to a designer. Guru makes every design decision for you and hands you <strong className="text-foreground">four finished options</strong> in about a minute.
+            Notes, links, documents, your logo, photos — put it all in one place, in your own words. Guru reads everything, makes every design decision and hands you <strong className="text-foreground">four finished options</strong>.
           </p>
           <div className="mt-6 flex flex-wrap gap-2 text-sm font-semibold text-foreground/80">
-            {["No prompts to write", "No design skills needed", "No back-and-forth", "Free to try"].map((t) => (
+            {["No prompts to write", "No forms to fill", "No back-and-forth", "Free to try"].map((t) => (
               <span key={t} className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5"><Check className="h-3.5 w-3.5 text-primary" />{t}</span>
             ))}
           </div>
         </section>
 
-        <div id="brief" className="grid scroll-mt-24 gap-8 lg:grid-cols-[1.15fr_0.85fr]">
-          {/* Brief */}
-          <section className="space-y-8">
-            <div>
-              <h2 className="text-xl font-bold">1. What would you like designed?</h2>
-              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {DIY_KINDS.map((x) => (
-                  <button key={x.key} type="button" onClick={() => setKind(x.key)} className={`flex flex-col items-start gap-2 rounded-3xl border p-3.5 text-left transition-all ${kind === x.key ? "border-primary bg-pastel-orange ring-1 ring-primary" : "border-border bg-card hover:border-foreground/30"}`}>
-                    <x.icon className={`h-5 w-5 ${kind === x.key ? "text-primary" : "text-foreground/70"}`} />
-                    <span className="min-w-0"><span className="block text-sm font-bold">{x.label}</span><span className="block truncate text-[11px] text-muted-foreground">{x.hint}</span></span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h2 className="text-xl font-bold">2. Your brief</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Write it the way you'd say it. Spelling and wording will be polished for you.</p>
-              <div className="mt-4 space-y-3">
-                <input className={inputClass} placeholder="Brand or business name" value={brief.brand} onChange={(e) => set("brand", e.target.value)} />
-                <input className={inputClass} placeholder="What do you do? e.g. Hair salon in Osogbo" value={brief.business} onChange={(e) => set("business", e.target.value)} />
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-foreground/70">{k.message}</label>
-                  <textarea rows={2} className={`${inputClass} resize-none`} placeholder={k.messagePh} value={brief.message} onChange={(e) => set("message", e.target.value)} />
-                </div>
-                {k.details && <textarea rows={3} className={`${inputClass} resize-none`} placeholder={k.detailsPh} value={brief.details} onChange={(e) => set("details", e.target.value)} />}
-              </div>
-            </div>
-
-            <div>
-              <h2 className="text-xl font-bold">3. A few quick choices <span className="text-sm font-medium text-muted-foreground">(optional)</span></h2>
-              <p className="mt-4 text-xs font-bold text-foreground/70">Who is it for?</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Chip active={!audience} onClick={() => setAudience("")}>Let Guru decide</Chip>
-                {DIY_AUDIENCES.map((a) => <Chip key={a} active={audience === a} onClick={() => setAudience(audience === a ? "" : a)}>{a}</Chip>)}
-              </div>
-              <p className="mt-5 text-xs font-bold text-foreground/70">How should it feel?</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Chip active={!mood} onClick={() => setMood("")}>Let Guru decide</Chip>
-                {DIY_MOODS.map((m) => <Chip key={m} active={mood === m} onClick={() => setMood(mood === m ? "" : m)}>{m}</Chip>)}
-              </div>
-              <p className="mt-5 text-xs font-bold text-foreground/70">Colours</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Chip active={colourMode === "guru"} onClick={() => setColourMode("guru")}>Let Guru decide</Chip>
-                <Chip active={colourMode === "logo"} onClick={() => setColourMode("logo")}>Use my logo's colours</Chip>
-                <Chip active={colourMode === "mine"} onClick={() => setColourMode("mine")}>Pick my colours</Chip>
-                {colourMode === "mine" && colours.map((c, i) => (
-                  <label key={i} className="relative h-9 w-9 cursor-pointer overflow-hidden rounded-full border border-border" style={{ background: c }}>
-                    <input type="color" value={c} onChange={(e) => setColours((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label={`Colour ${i + 1}`} />
-                  </label>
-                ))}
-              </div>
-              <textarea rows={2} className={`${inputClass} mt-5 resize-none`} placeholder="Anything else? e.g. Put my photo on it, keep it simple, use our church name in Yoruba…" value={brief.extra} onChange={(e) => set("extra", e.target.value)} />
+        <div id="brief" className="mx-auto max-w-4xl scroll-mt-24 space-y-8">
+          {/* Format */}
+          <section>
+            <h2 className="text-xl font-bold">1. What are we making?</h2>
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {DIY_KINDS.map((x) => (
+                <button key={x.key} type="button" onClick={() => setKind(x.key)} className={`flex flex-col items-start gap-2 rounded-3xl border p-3.5 text-left transition-all ${kind === x.key ? "border-primary bg-pastel-orange ring-1 ring-primary" : "border-border bg-card hover:border-foreground/30"}`}>
+                  <x.icon className={`h-5 w-5 ${kind === x.key ? "text-primary" : "text-foreground/70"}`} />
+                  <span className="min-w-0"><span className="block text-sm font-bold">{x.label}</span><span className="block truncate text-[11px] text-muted-foreground">{x.hint}</span></span>
+                </button>
+              ))}
             </div>
           </section>
 
-          {/* Uploads + action */}
-          <aside className="space-y-3 lg:sticky lg:top-24 lg:self-start">
-            <h2 className="text-xl font-bold">4. Add what you have <span className="text-sm font-medium text-muted-foreground">(optional)</span></h2>
-            <UploadSlot label="Your logo" hint="We'll place it exactly as it is" items={logo} max={1} busy={uploading === "logo"} onPick={pick("logo", setLogo)} onRemove={(i) => setLogo((l) => l.filter((_, j) => j !== i))} />
-            <UploadSlot label="Past designs you like" hint="Yours or ones you love — we learn your taste" items={past} max={4} busy={uploading === "past"} onPick={pick("past", setPast)} onRemove={(i) => setPast((l) => l.filter((_, j) => j !== i))} />
-            <UploadSlot label="Photos to include" hint="Products, people, your shop" items={photos} max={3} busy={uploading === "photos"} onPick={pick("photos", setPhotos)} onRemove={(i) => setPhotos((l) => l.filter((_, j) => j !== i))} />
-            <button type="button" onClick={() => run()} disabled={running || !!uploading} className="mt-2 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-bold text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 disabled:opacity-60">
-              {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Wand2 className="h-5 w-5" />} {running ? "Designing…" : "Design it for me"}
-            </button>
-            <p className="text-center text-xs text-muted-foreground">Four finished options in about a minute. Free to try.</p>
-          </aside>
+          {/* One box for everything */}
+          <section>
+            <h2 className="text-xl font-bold">2. Drop in everything you have</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Write it the way you'd say it — any spelling. Paste links, attach documents and images, or drag them in.</p>
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles(Array.from(e.dataTransfer.files)); }}
+              className={`mt-4 rounded-[28px] border bg-card p-2 transition-all ${dragging ? "border-primary ring-2 ring-primary/30" : "border-border focus-within:border-foreground/40"}`}
+            >
+              <textarea
+                rows={7}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onPaste={(e) => { const pasted = Array.from(e.clipboardData.files); if (pasted.length) { e.preventDefault(); addFiles(pasted); } }}
+                placeholder={`e.g. ${k.messagePh.replace(/^e\.g\. /, "")}. We're on Instagram @yourbrand, call 0803 000 0000. Use the colours in my logo. My old flyer is attached, and here's our website: https://…`}
+                className="block w-full resize-none rounded-[22px] bg-transparent px-4 py-3.5 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/80"
+              />
+              {(files.length > 0 || uploading > 0) && (
+                <div className="flex flex-wrap gap-2 px-3 pb-2">
+                  {files.map((f, i) => (
+                    <div key={f.url} className="relative flex h-16 items-center gap-2 overflow-hidden rounded-2xl border border-border bg-secondary pr-7">
+                      {f.preview ? <img src={f.preview} alt={f.name} className="h-16 w-16 object-cover" /> : <span className="flex h-16 w-12 items-center justify-center pl-2"><FileText className="h-6 w-6 text-primary" /></span>}
+                      {!f.preview && <span className="max-w-[9rem] truncate text-xs font-semibold">{f.name}</span>}
+                      <button type="button" onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`} className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background"><X className="h-3 w-3" /></button>
+                    </div>
+                  ))}
+                  {Array.from({ length: uploading }).map((_, i) => <div key={`u${i}`} className="flex h-16 w-16 items-center justify-center rounded-2xl border border-dashed border-border"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>)}
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2 border-t border-border/70 px-2 pt-2">
+                <div className="flex min-w-0 items-center gap-1">
+                  <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-foreground/80 transition-colors hover:bg-secondary"><Paperclip className="h-4 w-4" /> Attach</button>
+                  <span className="hidden truncate text-xs text-muted-foreground sm:inline">Images, PDF, Word or text · up to {MAX_FILES}</span>
+                  {linkCount > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-pastel-orange px-2.5 py-1 text-[11px] font-bold text-primary"><Link2 className="h-3 w-3" />{linkCount} link{linkCount > 1 ? "s" : ""}</span>}
+                </div>
+                <button type="button" onClick={() => run()} disabled={running || uploading > 0} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 disabled:opacity-60">
+                  {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} {running ? "Designing…" : "Design it"}
+                </button>
+              </div>
+              <input ref={fileRef} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => { addFiles(Array.from(e.target.files || [])); e.target.value = ""; }} />
+            </div>
+            <p className="mt-3 text-center text-xs text-muted-foreground">Four finished options in about a minute. Free to try. We'll open your links and read your documents for you.</p>
+          </section>
         </div>
 
         {/* Results */}
@@ -251,7 +200,7 @@ export default function Diy() {
           {running && (
             <div>
               <div className="flex items-center gap-3"><Loader2 className="h-5 w-5 animate-spin text-primary" /><AnimatePresence mode="wait"><motion.p key={stage} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="text-lg font-bold">{STAGES[stage]}…</motion.p></AnimatePresence></div>
-              <p className="mt-1 text-sm text-muted-foreground">Keep this page open. A senior-designer standard takes about a minute.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Keep this page open — it takes about a minute.</p>
               <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => <div key={i} className={`${k.aspect} animate-pulse rounded-3xl bg-secondary`} style={{ animationDelay: `${i * 150}ms` }} />)}
               </div>
@@ -262,7 +211,7 @@ export default function Diy() {
             <div className="rounded-[28px] border border-border bg-card p-6 md:p-8">
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-pastel-orange"><MessageCircle className="h-5 w-5 text-primary" /></span>
               <h2 className="mt-4 text-2xl font-bold">Let a Guru designer take it from here.</h2>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{handoff} Your brief is ready — send it to our team on WhatsApp in one tap and a designer will start on it, with your files attached.</p>
+              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{handoff} Everything you dropped in is ready — send it to our team on WhatsApp in one tap and a designer will start on it.</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <a href={briefLink()} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground"><MessageCircle className="h-4 w-4" /> Send my brief to Guru</a>
                 <button type="button" onClick={() => run()} className="inline-flex h-12 items-center gap-2 rounded-full border border-border bg-background px-6 text-sm font-bold"><RefreshCw className="h-4 w-4" /> Try again</button>
@@ -300,9 +249,9 @@ export default function Diy() {
         {/* How it works + cross-links */}
         <section className="mt-20 grid gap-5 md:grid-cols-3">
           {[
-            ["1", "You write a brief", "Plain words, any spelling. Add your logo, photos or designs you like if you have them."],
-            ["2", "Guru art-directs", "Our design engine fixes your copy and picks four directions from a library built on the best work on Behance, Dribbble and Pinterest."],
-            ["3", "You pick and download", "Four finished designs — download in one tap, or have a Guru designer finish it print-ready."],
+            ["1", "You drop it in", "Notes in your own words, links, documents, your logo, photos or designs you like — all in one box."],
+            ["2", "Guru art-directs", "We read everything, polish your words and pick four directions from a library built on the best work on Behance, Dribbble and Pinterest."],
+            ["3", "You pick and download", "Four finished designs — a sharp PNG in one tap, an editable vector file, or have a Guru designer finish it."],
           ].map(([n, t, c]) => (
             <div key={n} className="rounded-3xl border border-border bg-card p-6">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-foreground">{n}</span>
