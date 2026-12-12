@@ -17,7 +17,7 @@ export const DIY_KINDS: DiyKind[] = [
 export const DIY_MOODS = ["Bold & modern", "Elegant & premium", "Fun & playful", "Clean & trustworthy", "Afro-modern", "Festive", "Calm & natural"];
 export const DIY_AUDIENCES = ["Everyone", "Young people", "Professionals", "Parents & families", "Students", "Church / mosque", "Women", "Luxury buyers"];
 
-export type DiyOption = { title: string; why: string; style: string; spec: string; url: string; w: number; h: number };
+export type DiyOption = { title: string; why: string; style: string; spec: string; art?: string | null; url: string; w: number; h: number };
 export type DiyResult = { id: string; kind: string; copy: { brand: string; headline: string; subline: string; details: string[]; cta: string }; roles?: { name: string; role: string }[]; options: DiyOption[]; remaining?: number };
 
 /** Shrink an image in the browser before upload (fast uploads on mobile data). Keeps PNG for logos (transparency). */

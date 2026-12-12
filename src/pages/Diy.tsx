@@ -98,7 +98,7 @@ export default function Diy() {
       const body = {
         category: variationOf ? result?.kind || kind : kind,
         text, files: files.map(({ url, name, type }) => ({ url, name, type })),
-        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec }, copy: result?.copy, roles: result?.roles } : {}),
+        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec, art: variationOf.art }, copy: result?.copy, roles: result?.roles } : {}),
       };
       const { data, error } = await supabase.functions.invoke("diy-design", { body });
       if (error) { const parsed = await error.context?.json?.().catch(() => null); throw new Error(parsed?.error || "Something went wrong."); }
