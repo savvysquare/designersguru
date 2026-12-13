@@ -6,14 +6,14 @@ import { toast } from "@/hooks/use-toast";
 import { CardHeader } from "@/components/card/CardUI";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { CONTACT } from "@/lib/site";
-import { DIY_KINDS, shrinkImage, svgToPng, type DiyOption, type DiyResult } from "@/lib/diy";
+import { DIY_KINDS, dominantColors, shrinkImage, svgToPng, type DiyOption, type DiyResult } from "@/lib/diy";
 
 const LAST_KEY = "guru-diy-last";
 const MAX_FILES = 10;
 const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,.pdf,.docx,.txt,.md,.csv";
 const STAGES = ["Reading everything you sent", "Opening your links and documents", "Polishing your words", "Choosing four design directions", "Designing your options", "Checking spacing, spelling and contrast", "Almost there — final touches"];
 
-type Upload = { url: string; name: string; type: string; preview?: string };
+type Upload = { url: string; name: string; type: string; preview?: string; colors?: string[] };
 
 const isImage = (f: File) => f.type.startsWith("image/");
 const docType = (f: File) => f.type || (/\.docx$/i.test(f.name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.pdf$/i.test(f.name) ? "application/pdf" : "text/plain");
@@ -21,13 +21,14 @@ const docType = (f: File) => f.type || (/\.docx$/i.test(f.name) ? "application/v
 async function uploadFile(file: File): Promise<Upload> {
   if (file.size > 15 * 1024 * 1024) throw new Error(`${file.name} is over 15 MB`);
   const blob: Blob = isImage(file) ? await shrinkImage(file, 1600) : file;
+  const colors = isImage(file) ? await dominantColors(blob) : undefined;
   const type = isImage(file) ? blob.type || file.type : docType(file);
   const ext = isImage(file) ? (type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg") : (file.name.split(".").pop() || "txt").toLowerCase().replace(/[^a-z0-9]/g, "");
   const path = `diy/uploads/${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage.from("brief-uploads").upload(path, blob, { contentType: type });
   if (error) throw error;
   const url = supabase.storage.from("brief-uploads").getPublicUrl(path).data.publicUrl;
-  return { url, name: file.name, type, preview: isImage(file) ? url : undefined };
+  return { url, name: file.name, type, preview: isImage(file) ? url : undefined, colors };
 }
 
 function saveBlob(blob: Blob, filename: string) {
@@ -97,8 +98,8 @@ export default function Diy() {
     try {
       const body = {
         category: variationOf ? result?.kind || kind : kind,
-        text, files: files.map(({ url, name, type }) => ({ url, name, type })),
-        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec, art: variationOf.art }, copy: result?.copy, roles: result?.roles } : {}),
+        text, files: files.map(({ url, name, type, colors }) => ({ url, name, type, colors })),
+        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec, art: variationOf.art }, copy: result?.copy, roles: result?.roles, brandColors: result?.brandColors } : {}),
       };
       const { data, error } = await supabase.functions.invoke("diy-design", { body });
       if (error) { const parsed = await error.context?.json?.().catch(() => null); throw new Error(parsed?.error || "Something went wrong."); }

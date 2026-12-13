@@ -528,3 +528,22 @@ export const PALETTES: Record<string, Palette & { mood: string }> = {
 };
 export const paletteCatalog = () => Object.entries(PALETTES).map(([id, p]) => `- ${id}: bg ${p.bg}, surface ${p.surface}, ink ${p.ink}, accent ${p.accent}, accent2 ${p.accent2} — ${p.mood}`).join("\n");
 export const pairCatalog = () => Object.entries(PAIRS).map(([id, p]) => `- ${id}: ${p.d.f} + ${p.b.f} — ${p.note}`).join("\n");
+
+// ---------- brand colour enforcement ----------
+const sat = (c: string) => { const [r, g, b] = hex(c); return Math.max(r, g, b) - Math.min(r, g, b); };
+const dist = (a: string, b: string) => { const x = hex(a), y = hex(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+const neutral = (c: string) => sat(c) < 28;
+/** Keeps a palette inside the client's brand colours (plus neutrals). Never lets off-brand hues through. */
+export function enforceBrand(P: Palette, brand: string[]): Palette {
+  const B = [...new Set(brand.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toUpperCase()))];
+  if (!B.length) return P;
+  const onBrand = (c: string) => neutral(c) || B.some((b) => dist(b, c) < 48);
+  const vivid = [...B].sort((a, b) => sat(b) - sat(a));
+  const out = { ...P };
+  if (!onBrand(out.bg)) out.bg = sat(out.bg) > 60 ? B[0] : mix(B[0], "#ffffff", 0.9);
+  if (!onBrand(out.accent) || dist(out.accent, out.bg) < 60) out.accent = vivid.find((c) => dist(c, out.bg) > 80) || (isDark(out.bg) ? "#ffffff" : vivid[0]);
+  if (!onBrand(out.accent2 || "")) out.accent2 = B.find((c) => c !== out.accent && dist(c, out.bg) > 60) || mix(vivid[0], "#000000", 0.4);
+  if (!onBrand(out.surface)) out.surface = isDark(out.bg) ? mix(out.bg, "#ffffff", 0.08) : "#ffffff";
+  if (!neutral(out.ink) && !B.some((b) => dist(b, out.ink) < 48)) out.ink = isDark(out.bg) ? "#ffffff" : "#111111";
+  return out;
+}

@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
-import { catalog, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
+import { catalog, enforceBrand, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -197,7 +197,7 @@ async function picture(o: { art?: string | null; photo_query?: string }, composi
 }
 
 type Copy = { brand: string; headline: string; subline: string; details: string[]; cta: string };
-type Role = { name: string; role: "logo" | "photo" | "reference" | "ignore" };
+type Role = { name: string; role: "logo" | "photo" | "brand" | "reference" | "ignore" };
 type Option = { style_id: string; title: string; why: string; spec: string; art?: string | null };
 type Plan = { copy: Copy; assets?: Role[]; options: Option[] };
 
@@ -287,27 +287,31 @@ ${paletteCatalog()}
 
 PROCESS
 1. Analyse the brief: the goal, who it's for, the ONE action people should take, the facts that must appear, brand personality, and anything learned from the uploads. Write this as "summary".
-2. Make exactly 4 options that differ on personality, not just colour:
+2. Make exactly 4 options. If the client has a brand (logo, brand colours, brand guide, their own past designs, website or social pages), ALL 4 must stay fully on-brand: brand colours only, the brand's type feel, tone of voice, imagery style and level of formality. Then the options differ only in composition, intensity and layout — never by leaving the brand. Without a brand, they differ on personality:
    • Option 1 — Clear & confident (minimal/functional): the safest, most on-brief design. Strongest clarity.
-   • Option 2 — Bold & expressive: loud type, big colour, energy. If the client uploaded designs or past work, evolve THAT style here and say what you borrowed in "why".
+   • Option 2 — Bold & expressive: loud type, big colour, energy. If the client uploaded their own past designs, this option continues THAT exact style most closely; say what you kept in "why".
    • Option 3 — Elegant & premium: restraint, space, refined type.
    • Option 4 — Playful & inventive: a surprising idea or metaphor, still easy to read.
    Each option uses a different layout, palette and type pair wherever the format allows.
 
-PRINCIPLES (from Refactoring UI, Don't Make Me Think, Laws of UX, WCAG, and award-winning Behance/Dribbble work)
+BRAND DIRECTION IS SACRED: from everything supplied, write "brand_direction": one or two sentences capturing the brand's colours, type feel (e.g. rounded friendly sans, elegant serif, condensed bold), imagery style, tone of voice and formality. Every option follows it. Pick the type pair closest to the brand's own fonts and use it in all options unless the brand clearly uses two styles. Write copy in the brand's tone (formal, playful, faith-based, street, luxury …) and in the language/mix the client uses.
+BRAND COLOURS ARE SACRED: if the client has brand colours (from their logo — main colours are listed next to each image — or stated in the brief by name or hex), EVERY option must be built only from those brand colours plus neutrals (white, off-white, greys, near-black). Use house palettes only for structure ideas, re-coloured with the brand colours. Return them as "brand_colors": ["#RRGGBB", …] (empty if the client has none). Without brand colours, choose a house palette that suits the industry.
+
+PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignment, Proximity; Refactoring UI, Don't Make Me Think, Laws of UX, WCAG, and award-winning Behance/Dribbble work)
 - Hierarchy through weight and colour, not size alone: one dominant headline, one supporting line, then details. Max 3 levels.
 - One focal point and ONE obvious next action (cta) — Hick's law: fewer choices win. Group related details together (proximity).
+- Composition: rule of thirds, strong alignment to one grid edge, repetition of 1–2 motifs for unity, clear contrast between primary and secondary elements.
 - Start with too much space; never fill every corner. Restrained palette: 1–3 hues + neutrals, 60/30/10.
 - Contrast: all text must pass WCAG AA (4.5:1; large text 3:1).
 - Copy: fix spelling and grammar; keep names, prices, dates, phone numbers, handles and addresses EXACTLY as given; never invent contact details, prices, dates or names. Headline max 7 words (quotes max 22), written to make the audience feel something or want something — specific, not generic. All text on the design under ~30 words. Mark 1–2 accent words with *asterisks*.
 - Never generic AI look: no purple-pink gradients, no stock clichés (handshakes, lightbulbs) unless the brief truly calls for them, no filler words like "Elevate", "Unlock", "Seamless".
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
-- Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), reference (taste only) or ignore. Use logo colours for the palette when a logo is given.
+- Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), brand (the client's OWN past designs, brand guide or packaging — follow their style closely), reference (someone else's design the client likes — borrow mood, never brand) or ignore.
 - IMAGERY IS ESSENTIAL: at least 3 of 4 options use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). "art" describes the SUBJECT ONLY — who/what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style — telling the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never text, letters, logos or brand names in art. Also give "photo_query": 3–6 plain English words to find a REAL stock photo (e.g. "nigerian friends laughing phone"). If the client uploaded a photo to feature, set "use_photo": true where it fits.
 - Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
 
 Reply with JSON only, exactly this shape (omit empty copy fields):
-{"summary":"one sentence","assets":[{"name":"img1","role":"logo"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
+{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
 }
 
 function designerSystem(category: string) {
@@ -399,8 +403,8 @@ function isPublicUrl(raw: string) {
 }
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-type InFile = { url: string; name: string; type: string };
-type Img = { name: string; mime: string; data: string };
+type InFile = { url: string; name: string; type: string; colors?: string[] };
+type Img = { name: string; mime: string; data: string; colors?: string[] };
 
 async function fetchMedia(url: string, max = 9_000_000) {
   const r = await fetchWithTimeout(url, 12000);
@@ -424,7 +428,14 @@ async function readDoc(f: InFile): Promise<Part | null> {
   } catch { return null; }
 }
 
-async function readLink(url: string): Promise<{ text?: string; image?: { mime: string; data: string } }> {
+function siteColors(html: string): string[] {
+  const theme = /<meta[^>]+name=["']theme-color["'][^>]+content=["'](#[0-9a-f]{6})/i.exec(html)?.[1];
+  const counts = new Map<string, number>();
+  for (const m of html.matchAll(/#([0-9a-f]{6})\b/gi)) { const c = "#" + m[1].toUpperCase(); const [r, g, b] = [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16)); if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; counts.set(c, (counts.get(c) || 0) + 1); }
+  return [...new Set([...(theme ? [theme.toUpperCase()] : []), ...[...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0])])].slice(0, 3);
+}
+
+async function readLink(url: string): Promise<{ text?: string; image?: { mime: string; data: string }; colors?: string[] }> {
   if (!isPublicUrl(url)) return { text: `Link ${url}: not a public web address.` };
   try {
     const r = await fetchWithTimeout(url);
@@ -434,7 +445,7 @@ async function readLink(url: string): Promise<{ text?: string; image?: { mime: s
       const bytes = new Uint8Array(await r.arrayBuffer());
       return bytes.length > 4_500_000 ? { text: `Link ${url}: image too large to use.` } : { image: { mime: type, data: b64(bytes.buffer) } };
     }
-    if (type.includes("html") || type.startsWith("text/")) return { text: `From the link ${url}:\n${htmlToText(await r.text())}` };
+    if (type.includes("html") || type.startsWith("text/")) { const html = await r.text(); const colors = siteColors(html); return { text: `From the link ${url}${colors.length ? ` (brand colours used on the page: ${colors.join(", ")})` : ""}:\n${htmlToText(html)}`, colors }; }
     return { text: `Link ${url}: (${type || "unknown"} file, not readable)` };
   } catch { return { text: `Link ${url}: could not be opened.` }; }
 }
@@ -478,7 +489,7 @@ serve(async (req) => {
     const uploadPrefix = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/diy/uploads/`;
     const files: InFile[] = (Array.isArray(body.files) ? body.files : [])
       .filter((f: InFile) => f && typeof f.url === "string" && f.url.startsWith(uploadPrefix))
-      .slice(0, 12).map((f: InFile) => ({ url: f.url, name: clip(f.name, 120) || "file", type: clip(f.type, 80) }));
+      .slice(0, 12).map((f: InFile) => ({ url: f.url, name: clip(f.name, 120) || "file", type: clip(f.type, 80), colors: Array.isArray(f.colors) ? f.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [] }));
     const variationOf = body.variationOf && typeof body.variationOf === "object" ? { title: clip(body.variationOf.title, 60), spec: clip(body.variationOf.spec, 6000), art: clip(body.variationOf.art, 1500) } : null;
     if (!variationOf && !text && !files.length) return json({ error: "Drop in a few words, a link or a file so we know what to design." }, 400);
 
@@ -499,19 +510,20 @@ serve(async (req) => {
       Promise.all(links.map(readLink)),
     ]);
     const imgs: Img[] = [];
-    imgData.forEach((m) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data }); });
+    imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors }); });
     for (const l of linkResults) if (l.image && imgs.length < 8) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
     const art = true; // pictures always available (stock / FLUX / Pollinations fallback)
 
     const id = crypto.randomUUID();
     let roles: Role[] = [];
     let copyOut: unknown = null;
+    let brandColorsOut: string[] = [];
     // deno-lint-ignore no-explicit-any
     let results: PromiseSettledResult<any>[];
 
     const briefParts = (): Part[] => {
       const parts: Part[] = [{ text: `The client wants a ${format.label}. Everything they dropped in:\n\n"""\n${text || "(no text — work from the files)"}\n"""\n\n${imgs.length ? `Images attached, in order: ${imgs.map((i) => i.name).join(", ")}.` : "No images attached."}` }];
-      imgs.forEach((i) => { parts.push({ text: `${i.name}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
+      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
       for (const d of docParts) if (d) parts.push(d);
       for (const l of linkResults) if (l.text) parts.push({ text: l.text });
       return parts;
@@ -520,6 +532,7 @@ serve(async (req) => {
     if (category !== "logo") {
       // ===== Layout system: the AI picks and fills professional layouts; we render them exactly =====
       let opts: LOpt[];
+      let plannedBrand: string[] = [];
       if (variationOf?.spec) {
         let base: LOpt | null = null;
         try { base = JSON.parse(variationOf.spec); } catch { /* old format */ }
@@ -535,7 +548,7 @@ serve(async (req) => {
           { ...base, palette: { ...pal, bg: pal.accent, accent: pal.bg }, title: `${variationOf.title} · colour flip`, why: "Same idea with the colours turned around." },
         ];
       } else {
-        const planned = parseJson<{ assets?: Role[]; options: LOpt[] }>(await think(brain, "plan", layoutDirectorSystem(category, art), briefParts()));
+        const planned = parseJson<{ assets?: Role[]; brand_colors?: string[]; options: LOpt[] }>(await think(brain, "plan", layoutDirectorSystem(category, art), briefParts()));
         if (!planned?.options?.length) throw new Error("art director returned no options");
         // Self-review: a second look by the art director against the checklist (catches weak copy, clashing colours, sameness).
         let finalPlan = planned;
@@ -544,7 +557,8 @@ serve(async (req) => {
 - Does every option clearly serve the summary's one message and one action? Is each headline specific, emotional and under 7 words (no clichés)?
 - Are ALL facts (names, prices, dates, phones, handles, addresses) exactly as in the brief, and nothing invented?
 - Do the 4 options truly differ in personality (clear / bold / elegant / playful), layout, palette and type pair?
-- Do palettes follow 60/30/10 with strong text contrast, and suit the industry and brand colours?
+- Is EVERY option fully on-brand (brand colours only + neutrals, brand type feel, brand tone of voice, brand imagery style per brand_direction)? Anything off-brand must be corrected.
+- Do palettes follow 60/30/10 with strong text contrast?
 - Does each art prompt describe a vivid, specific, on-brief subject (not generic stock), with matching wardrobe/colours?
 - Are only valid layout ids for this format used? (${layoutsForFormat(category).map((l) => l.id).join(", ")})`, [{ text: `BRIEF:
 """
@@ -556,18 +570,24 @@ ${JSON.stringify(planned)}` }]));
           if (critique?.options?.length >= 2) finalPlan = { ...planned, ...critique, assets: planned.assets };
         } catch (e) { console.error("critique skipped", e); }
         roles = (finalPlan.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
+        plannedBrand = planned.brand_colors || [];
         opts = finalPlan.options.slice(0, 4);
       }
       const logoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "logo"));
+      const textHex = (text.match(/#[0-9a-fA-F]{6}\b/g) || []);
+      const linkColors = linkResults.flatMap((l) => l.colors || []);
+      const ownDesigns = imgs.filter((i) => roles.some((r) => r.name === i.name && r.role === "brand")).flatMap((i) => (i.colors || []).slice(0, 2));
+      const brandColors: string[] = variationOf ? (Array.isArray(body.brandColors) ? body.brandColors : []) : [...(logoImg?.colors || []), ...textHex, ...(Array.isArray(plannedBrand) ? plannedBrand : []), ...linkColors, ...ownDesigns].slice(0, 6);
       const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
       const logoUri = logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null;
       const photoUri = photoImg ? `data:${photoImg.mime};base64,${photoImg.data}` : null;
       const allowed = layoutsForFormat(category);
       copyOut = opts[0]?.copy || null;
+      brandColorsOut = brandColors;
       results = await Promise.allSettled(opts.map(async (o, i) => {
         const layout = layoutFor(o.layout) && allowed.some((l) => l.id === o.layout) ? layoutFor(o.layout)! : allowed[i % allowed.length];
         const pair = (o.pair in PAIRS ? o.pair : "jakarta") as PairId;
-        const P = normPalette(o.palette);
+        const P = enforceBrand(normPalette(o.palette), brandColors);
         const composition = layout.art(P.bg);
         const usePhoto = !!(o.use_photo && photoUri);
         const [pic] = await Promise.all([
@@ -627,7 +647,7 @@ ${JSON.stringify(planned)}` }]));
       db.storage.from(BUCKET).upload(`diy/usage/${day}/${who}-${id}.txt`, new Blob(["1"]), { upsert: true }),
     ]);
 
-    return json({ id, copy: copyOut, roles, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
+    return json({ id, copy: copyOut, roles, brandColors: brandColorsOut, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
   } catch (e) {
     console.error("diy-design", e);
     const code = e instanceof EngineError ? e.code : "other";
