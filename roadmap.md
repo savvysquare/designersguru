@@ -21,3 +21,7 @@
 - [ ] Connect designers.guru to the published site (blocked by the current Free plan)
 - [x] Update canonical, social, sitemap and robots URLs to designers.guru
 - [ ] Verify the custom domain is live and primary after connection
+
+## Edge function deployment
+
+- [x] Deploy `diy-design` unchanged and confirm deployment
