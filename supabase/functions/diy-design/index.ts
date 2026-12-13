@@ -6,9 +6,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import JSZip from "https://esm.sh/jszip@3.10.1";
+import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
-import opentype from "https://esm.sh/opentype.js@1.3.4";
+import * as opentype from "https://esm.sh/opentype.js@1.3.4";
 import { catalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
 const corsHeaders = {
@@ -254,7 +254,7 @@ async function toDataUri(url: string) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`asset ${r.status}`);
   const type = r.headers.get("content-type") || "image/png";
-  return `data:${type};base64,${b64(new Uint8Array(await r.arrayBuffer()))}`;
+  return `data:${type};base64,${b64(await r.arrayBuffer())}`;
 }
 
 const fontCache = new Map<string, string>();
@@ -270,7 +270,7 @@ async function fontFaces(family: string, weights: string) {
     const url = /url\((https:[^)]+\.woff2)\)/.exec(b)?.[1];
     const weight = /font-weight:\s*(\d+)/.exec(b)?.[1] || "400";
     if (!url) return "";
-    const data = b64(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+    const data = b64(await (await fetch(url)).arrayBuffer());
     return `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${data}) format('woff2');}`;
   }));
   const out = faces.join("");
@@ -324,7 +324,7 @@ async function fetchMedia(url: string, max = 9_000_000) {
   if (!r.ok) throw new Error(`fetch ${r.status}`);
   const bytes = new Uint8Array(await r.arrayBuffer());
   if (bytes.length > max) throw new Error("too large");
-  return { mime: (r.headers.get("content-type") || "").split(";")[0].trim(), data: b64(bytes), bytes };
+  return { mime: (r.headers.get("content-type") || "").split(";")[0].trim(), data: b64(bytes.buffer), bytes };
 }
 
 async function readDoc(f: InFile): Promise<Part | null> {
@@ -349,7 +349,7 @@ async function readLink(url: string): Promise<{ text?: string; image?: { mime: s
     const type = (r.headers.get("content-type") || "").split(";")[0].trim();
     if (IMAGE_TYPES.includes(type)) {
       const bytes = new Uint8Array(await r.arrayBuffer());
-      return bytes.length > 4_500_000 ? { text: `Link ${url}: image too large to use.` } : { image: { mime: type, data: b64(bytes) } };
+      return bytes.length > 4_500_000 ? { text: `Link ${url}: image too large to use.` } : { image: { mime: type, data: b64(bytes.buffer) } };
     }
     if (type.includes("html") || type.startsWith("text/")) return { text: `From the link ${url}:\n${htmlToText(await r.text())}` };
     return { text: `Link ${url}: (${type || "unknown"} file, not readable)` };
