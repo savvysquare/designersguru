@@ -511,4 +511,20 @@ export const layoutsForFormat = (fmt: string) => LAYOUTS.filter((l) => l.formats
 export function catalog(fmt: string) {
   return layoutsForFormat(fmt).map((l) => `- ${l.id}: ${l.name}. Slots: ${l.uses}${l.art("#xxxxxx") ? "" : " (no artwork)"}`).join("\n");
 }
+/** House palettes distilled from Guru Designers' reference collection (bg / surface / ink / accent / accent2). */
+export const PALETTES: Record<string, Palette & { mood: string }> = {
+  sunshine: { bg: "#FFD400", surface: "#FFF4B3", ink: "#111111", accent: "#111111", accent2: "#E8262B", mood: "fintech, youth, energetic referral/app promos" },
+  chilli: { bg: "#E8262B", surface: "#FFFFFF", ink: "#FFFFFF", accent: "#FFD400", accent2: "#1B1B1B", mood: "food, delivery, sales, urgency" },
+  naija_green: { bg: "#0B5D2B", surface: "#E9F5EC", ink: "#FFFFFF", accent: "#C6F432", accent2: "#E8262B", mood: "national, finance, agriculture, campaigns, trust" },
+  mint_fresh: { bg: "#3DDC97", surface: "#E8FFF4", ink: "#0B2E22", accent: "#FFE14D", accent2: "#0B2E22", mood: "apps, wellness, cleaning, fresh services" },
+  royal_blue: { bg: "#1F5BFF", surface: "#EAF0FF", ink: "#FFFFFF", accent: "#FFD400", accent2: "#0A1F5C", mood: "education, tech, academies, corporate" },
+  ink_teal_amber: { bg: "#F2EFE7", surface: "#FFFFFF", ink: "#0F3D3A", accent: "#F5A623", accent2: "#0F3D3A", mood: "editorial, masterclass, tips, premium education" },
+  forest_lime: { bg: "#0E2A1F", surface: "#163A2C", ink: "#FFFFFF", accent: "#B6F23A", accent2: "#2E7D4F", mood: "startups, productivity, modern brands" },
+  midnight_gold: { bg: "#0D1321", surface: "#1C2433", ink: "#FFFFFF", accent: "#E8B84A", accent2: "#C8102E", mood: "luxury, magazine covers, awards, executives" },
+  cream_red: { bg: "#FFF6EE", surface: "#FFFFFF", ink: "#1B1B1B", accent: "#E8262B", accent2: "#FFC21A", mood: "agencies, printing, branding studios, bold minimal" },
+  plum_rose: { bg: "#F7F1F5", surface: "#FFFFFF", ink: "#3D1B3A", accent: "#B23A7A", accent2: "#3D1B3A", mood: "fashion, beauty, women-focused brands" },
+  sky_campaign: { bg: "#0B3D91", surface: "#EAF0FF", ink: "#FFFFFF", accent: "#E8262B", accent2: "#E8262B", mood: "political campaigns (blue parties), civic" },
+  sage_calm: { bg: "#DDE8DD", surface: "#F4F8F4", ink: "#1F3A2B", accent: "#C2185B", accent2: "#1F3A2B", mood: "webinars, wellness, realtors, soft professional" },
+};
+export const paletteCatalog = () => Object.entries(PALETTES).map(([id, p]) => `- ${id}: bg ${p.bg}, surface ${p.surface}, ink ${p.ink}, accent ${p.accent}, accent2 ${p.accent2} — ${p.mood}`).join("\n");
 export const pairCatalog = () => Object.entries(PAIRS).map(([id, p]) => `- ${id}: ${p.d.f} + ${p.b.f} — ${p.note}`).join("\n");

@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
-import { catalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
+import { catalog, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -282,17 +282,30 @@ ${catalog(category)}
 TYPE PAIRS (display + text face):
 ${pairCatalog()}
 
-RULES (what the world's best designers agree on):
-- Copy: fix spelling and grammar; keep names, prices, dates, phone numbers, handles and addresses EXACTLY as given; never invent contact details, prices, dates or names. Headline max 7 words (quotes max 22). Keep all text on the design under ~30 words — less text looks more premium. Mark 1–2 accent words in the headline with *asterisks*.
-- Colour 60/30/10: bg is the dominant 60%, surface the supporting 30%, accent the 10% for highlights and buttons; accent2 is a deep supporting tone for bars and ribbons. Use the client's brand or logo colours when known; otherwise colours that suit the industry and mood. Text must contrast strongly with its background (4.5:1). Full 6-digit hex only.
-- Type: one pair per design, chosen for mood. One focal point. Generous negative space.
-- Four options = four clearly different layouts where possible, each with its own palette and type pair. Option 1 is the safest, most on-brief; option 4 the boldest. If the client sent designs they like or past work, option 2 should evolve that style.
+HOUSE PALETTES (from our best work — use one, or adapt it to the client's brand/logo colours):
+${paletteCatalog()}
+
+PROCESS
+1. Analyse the brief: the goal, who it's for, the ONE action people should take, the facts that must appear, brand personality, and anything learned from the uploads. Write this as "summary".
+2. Make exactly 4 options that differ on personality, not just colour:
+   • Option 1 — Clear & confident (minimal/functional): the safest, most on-brief design. Strongest clarity.
+   • Option 2 — Bold & expressive: loud type, big colour, energy. If the client uploaded designs or past work, evolve THAT style here and say what you borrowed in "why".
+   • Option 3 — Elegant & premium: restraint, space, refined type.
+   • Option 4 — Playful & inventive: a surprising idea or metaphor, still easy to read.
+   Each option uses a different layout, palette and type pair wherever the format allows.
+
+PRINCIPLES (from Refactoring UI, Don't Make Me Think, Laws of UX, WCAG, and award-winning Behance/Dribbble work)
+- Hierarchy through weight and colour, not size alone: one dominant headline, one supporting line, then details. Max 3 levels.
+- One focal point and ONE obvious next action (cta) — Hick's law: fewer choices win. Group related details together (proximity).
+- Start with too much space; never fill every corner. Restrained palette: 1–3 hues + neutrals, 60/30/10.
+- Contrast: all text must pass WCAG AA (4.5:1; large text 3:1).
+- Copy: fix spelling and grammar; keep names, prices, dates, phone numbers, handles and addresses EXACTLY as given; never invent contact details, prices, dates or names. Headline max 7 words (quotes max 22), written to make the audience feel something or want something — specific, not generic. All text on the design under ~30 words. Mark 1–2 accent words with *asterisks*.
+- Never generic AI look: no purple-pink gradients, no stock clichés (handshakes, lightbulbs) unless the brief truly calls for them, no filler words like "Elevate", "Unlock", "Seamless".
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
-- Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), reference (taste only) or ignore.
-- ART: for layouts that use artwork, write "art": a vivid, specific prompt describing the SUBJECT ONLY (who or what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style) that tells the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never include text, letters, logos or brand names. Composition and background are added automatically. Use null for layouts marked (no artwork). If the client uploaded a photo to feature, set "use_photo": true where it fits (person layouts like campaign, webinar, magazine, quote, or product hero).
-- IMAGERY IS ESSENTIAL: great posters are built around a striking picture. At least 3 of the 4 options must use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). For every option with artwork also give "photo_query": 3–6 plain English words to find a REAL stock photo of the subject (e.g. "nigerian friends laughing phone", "african woman chef kitchen", "students graduation africa").
-- Add a short "badge" in copy when the brief has an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000") — it becomes a round sticker.
-- Think first: "summary" = one sentence restating what the client needs, for whom, and the single most important message. Then make every option serve that message.
+- Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), reference (taste only) or ignore. Use logo colours for the palette when a logo is given.
+- IMAGERY IS ESSENTIAL: at least 3 of 4 options use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). "art" describes the SUBJECT ONLY — who/what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style — telling the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never text, letters, logos or brand names in art. Also give "photo_query": 3–6 plain English words to find a REAL stock photo (e.g. "nigerian friends laughing phone"). If the client uploaded a photo to feature, set "use_photo": true where it fits.
+- Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
+
 Reply with JSON only, exactly this shape (omit empty copy fields):
 {"summary":"one sentence","assets":[{"name":"img1","role":"logo"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
 }
@@ -524,8 +537,26 @@ serve(async (req) => {
       } else {
         const planned = parseJson<{ assets?: Role[]; options: LOpt[] }>(await think(brain, "plan", layoutDirectorSystem(category, art), briefParts()));
         if (!planned?.options?.length) throw new Error("art director returned no options");
-        roles = (planned.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
-        opts = planned.options.slice(0, 4);
+        // Self-review: a second look by the art director against the checklist (catches weak copy, clashing colours, sameness).
+        let finalPlan = planned;
+        try {
+          const critique = parseJson<typeof planned>(await think(brain, "plan", `You are the creative director reviewing your team's plan before it goes to a paying client. Fix anything weak and return the improved plan in the SAME JSON shape (all fields). Checklist:
+- Does every option clearly serve the summary's one message and one action? Is each headline specific, emotional and under 7 words (no clichés)?
+- Are ALL facts (names, prices, dates, phones, handles, addresses) exactly as in the brief, and nothing invented?
+- Do the 4 options truly differ in personality (clear / bold / elegant / playful), layout, palette and type pair?
+- Do palettes follow 60/30/10 with strong text contrast, and suit the industry and brand colours?
+- Does each art prompt describe a vivid, specific, on-brief subject (not generic stock), with matching wardrobe/colours?
+- Are only valid layout ids for this format used? (${layoutsForFormat(category).map((l) => l.id).join(", ")})`, [{ text: `BRIEF:
+"""
+${text.slice(0, 3000)}
+"""
+
+PLAN:
+${JSON.stringify(planned)}` }]));
+          if (critique?.options?.length >= 2) finalPlan = { ...planned, ...critique, assets: planned.assets };
+        } catch (e) { console.error("critique skipped", e); }
+        roles = (finalPlan.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
+        opts = finalPlan.options.slice(0, 4);
       }
       const logoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "logo"));
       const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
