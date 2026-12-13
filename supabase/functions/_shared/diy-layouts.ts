@@ -13,7 +13,7 @@
 export type Contact = { kind: "phone" | "whatsapp" | "web" | "email" | "handle" | "pin"; text: string };
 export type Copy = {
   brand: string; kicker?: string; headline: string; subline?: string; bullets?: string[]; cta?: string;
-  contacts?: Contact[]; date?: string; time?: string; venue?: string; name?: string; role?: string; number?: string; tag?: string;
+  contacts?: Contact[]; date?: string; time?: string; venue?: string; name?: string; role?: string; number?: string; tag?: string; badge?: string;
 };
 export type Palette = { bg: string; surface: string; ink: string; accent: string; accent2?: string };
 export type PairId = keyof typeof PAIRS;
@@ -153,6 +153,14 @@ function contactsRow(ctx: Ctx, x: number, y: number, w: number, size: number, co
   }).join("");
 }
 
+/** Round sticker badge (offers, prices, "NEW") — slightly rotated, double ring, like premium Nigerian ad work. */
+function sticker(ctx: Ctx, cx: number, cy: number, r: number) {
+  const t = (ctx.copy.badge || "").trim();
+  if (!t) return "";
+  const { P } = ctx, bg = P.accent, fg = readable(bg, "#ffffff", true);
+  const body = text(ctx, t, { x: 0, y: -r * 0.42, w: r * 1.45, size: r * 0.42, min: r * 0.18, lines: 2, role: "d", color: fg, anchor: "middle", lh: 0.95 });
+  return `<g transform="translate(${n(cx)} ${n(cy)}) rotate(-10)" filter="url(#soft)"><circle r="${n(r)}" fill="${bg}"/><circle r="${n(r * 0.86)}" fill="none" stroke="${fg}" stroke-width="${n(r * 0.025)}" stroke-dasharray="${n(r * 0.06)} ${n(r * 0.05)}" opacity="0.7"/><g transform="translate(0 ${n(-(body.h || 0) / 2 + r * 0.42)})">${body.svg}</g></g>`;
+}
 const art = (href: string | null | undefined, x: number, y: number, w: number, h: number, clip?: string) =>
   href ? `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${clip ? ` clip-path="url(#${clip})"` : ""}/>` : "";
 const grad = (id: string, c: string, dir: "lr" | "rl" | "tb" | "bt", stops: [number, number][]) => {
@@ -178,7 +186,7 @@ const PORTRAIT = ["flyer", "social", "story", "invite"];
 export const LAYOUTS: Layout[] = [
   {
     id: "hero_left", name: "Headline left, hero on the right", formats: [...PORTRAIT, "banner", "thumbnail"],
-    uses: "headline (2–7 words, mark 1–2 accent words with *asterisks*), subline, cta, contacts. Best for products, apps, services, promos.",
+    uses: "headline (2–7 words, mark 1–2 accent words with *asterisks*), subline, cta, badge, contacts. Best for products, apps, services, promos.",
     art: (bg) => `Composition: the main subject stands in the RIGHT 45% of the frame, cropped by the bottom edge; the LEFT 55% is completely empty, a seamless plain studio backdrop in exactly ${bg}.`,
     render(ctx) {
       const { W, H, P, copy } = ctx; const m = W * 0.075, wide = W > H * 1.2;
@@ -192,7 +200,7 @@ export const LAYOUTS: Layout[] = [
       const cta = copy.cta ? pill(ctx, copy.cta, m, y, wide ? H * 0.075 : W * 0.075, P.accent, readable(P.accent, "#ffffff"), { arrow: true }).svg : "";
       return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
         + logo(ctx, m, H * 0.055, wide ? H * 0.07 : W * 0.055, "start", P.bg)
-        + hl.svg + sl.svg + cta
+        + hl.svg + sl.svg + cta + sticker(ctx, wide ? W * 0.6 : W * 0.6, wide ? H * 0.66 : H * 0.5, wide ? H * 0.11 : W * 0.1)
         + contactsRow(ctx, m, H - (wide ? H * 0.07 : W * 0.075), W * (wide ? 0.55 : 0.6), wide ? H * 0.032 : W * 0.03, sub, readable(P.bg, P.accent, true), "start", wide ? 3 : 2));
     },
   },
@@ -215,7 +223,7 @@ export const LAYOUTS: Layout[] = [
       return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, hasBar ? H - barH : H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
         + logo(ctx, m, H * 0.045, W * 0.05, "start", P.bg)
         + (copy.contacts?.find((c) => c.kind === "web" || c.kind === "handle") ? text(ctx, copy.contacts.find((c) => c.kind === "web" || c.kind === "handle")!.text, { x: W - m, y: H * 0.05, w: W * 0.45, size: W * 0.024, lines: 1, role: "bb", color: ink, anchor: "end" }).svg : "")
-        + k.svg + hl.svg + sl.svg
+        + k.svg + hl.svg + sl.svg + sticker(ctx, W * 0.82, H * 0.5, W * 0.1)
         + (hasBar ? `<rect x="0" y="${n(H - barH)}" width="${W}" height="${n(barH)}" fill="${barC}"/>`
           + (copy.cta ? pill(ctx, copy.cta, W - m, H - barH + barH * 0.24, barH * 0.52, P.accent, readable(P.accent, "#ffffff"), { anchor: "end", arrow: true }).svg : "")
           + contactsRow(ctx, m, H - barH / 2 + W * 0.009, W * (copy.cta ? 0.5 : 0.85), W * 0.025, barFg, P.accent, "start", copy.cta ? 2 : 3) : ""));
@@ -263,7 +271,7 @@ export const LAYOUTS: Layout[] = [
       const hl = text(ctx, copy.headline, { x: W - m, y: H * 0.2 + kk.h + H * 0.015, w: W * 0.36, size: W * 0.032, lines: 3, role: "bb", color: readable(P.bg, P.ink), anchor: "end" });
       const chip = copy.date ? pill(ctx, copy.date, m, H * 0.9 - W * 0.07, W * 0.07, P.accent, readable(P.accent, "#ffffff"), { r: 8 }) : { svg: "", w: 0 };
       return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
-        + `<g opacity="0.96">${nm.svg}</g>` + logo(ctx, m, H * 0.045, W * 0.05, "start", P.bg) + kk.svg + hl.svg + chip.svg
+        + `<g opacity="0.96">${nm.svg}</g>` + logo(ctx, m, H * 0.045, W * 0.05, "start", P.bg) + kk.svg + hl.svg + chip.svg + sticker(ctx, W * 0.8, H * 0.6, W * 0.09)
         + (copy.venue ? `<rect x="${n(m + chip.w + W * 0.02)}" y="${n(H * 0.9 - W * 0.07)}" width="${n(W * 0.5)}" height="${n(W * 0.07)}" rx="8" fill="#ffffff" opacity="0.92"/>` + text(ctx, copy.venue, { x: m + chip.w + W * 0.04, y: H * 0.9 - W * 0.07 + W * 0.02, w: W * 0.46, size: W * 0.026, lines: 1, role: "bb", color: "#111111" }).svg : "")
         + contactsRow(ctx, m, H * 0.965, W * 0.85, W * 0.022, readable(mix(P.bg, "#000", 0.3), "#ffffff"), readable(mix(P.bg, "#000", 0.3), "#ffffff")));
     },
@@ -478,7 +486,7 @@ export const LAYOUTS: Layout[] = [
       return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="#ffffff"/>` + art(ctx.art, 0, 0, W, H * 0.72) + arc + b.grain
         + logo(ctx, m, H * 0.05, W * 0.065, "start", "#ffffff")
         + contactsRow(ctx, W - m - W * 0.4, H * 0.07, W * 0.4, W * 0.02, "#222222", P.accent, "start", 2)
-        + hl.svg + sl + (copy.kicker ? text(ctx, copy.kicker, { x: m, y: H * 0.94, w: W * 0.6, size: W * 0.026, lines: 1, role: "bb", italic: true, color: on }).svg : ""));
+        + hl.svg + sl + sticker(ctx, W * 0.82, H * 0.56, W * 0.1) + (copy.kicker ? text(ctx, copy.kicker, { x: m, y: H * 0.94, w: W * 0.6, size: W * 0.026, lines: 1, role: "bb", italic: true, color: on }).svg : ""));
     },
   },
   {

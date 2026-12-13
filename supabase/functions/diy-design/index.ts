@@ -111,7 +111,9 @@ function parseJson<T>(text: string): T {
 // ---------- Artwork (Cloudflare Workers AI, FLUX.2 klein — free daily allowance) ----------
 const artEnabled = () => !!(Deno.env.get("CLOUDFLARE_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_API_TOKEN"));
 
+let lastArtError = "";
 async function paint(prompt: string, w: number, h: number): Promise<string | null> {
+  if (!artEnabled()) return null;
   const scale = Math.min(1, 1024 / Math.max(w, h));
   const form = new FormData();
   form.append("prompt", `${prompt}. Absolutely no text, letters, numbers, logos or watermarks anywhere in the image.`);
@@ -121,11 +123,57 @@ async function paint(prompt: string, w: number, h: number): Promise<string | nul
     const r = await timed(`https://api.cloudflare.com/client/v4/accounts/${Deno.env.get("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${ART_MODEL}`, {
       method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("CLOUDFLARE_API_TOKEN")}` }, body: form,
     }, 40_000);
-    if (!r.ok) { console.error("cloudflare art", r.status, (await r.text()).slice(0, 300)); return null; }
+    if (!r.ok) { lastArtError = `cloudflare ${r.status}: ${(await r.text()).slice(0, 200)}`; console.error(lastArtError); return null; }
     const data = await r.json();
-    const img = data?.result?.image as string | undefined;
-    return img ? (img.startsWith("data:") ? img : `data:image/jpeg;base64,${img}`) : null;
-  } catch (e) { console.error("cloudflare art", e); return null; }
+    const img = (data?.result?.image ?? data?.image) as string | undefined;
+    if (!img) { lastArtError = `cloudflare: no image in response ${JSON.stringify(data).slice(0, 160)}`; return null; }
+    return img.startsWith("data:") ? img : `data:image/${img.startsWith("iVBOR") ? "png" : "jpeg"};base64,${img}`;
+  } catch (e) { lastArtError = `cloudflare: ${String(e)}`; console.error(lastArtError); return null; }
+}
+
+/** Real stock photography (Pexels, free for commercial use; needs a free PEXELS_API_KEY). */
+async function stockPhoto(query: string, w: number, h: number, pick: number): Promise<string | null> {
+  const key = Deno.env.get("PEXELS_API_KEY");
+  if (!key || !query) return null;
+  try {
+    const orientation = h > w * 1.15 ? "portrait" : w > h * 1.15 ? "landscape" : "square";
+    const r = await timed(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&orientation=${orientation}&per_page=8`, { headers: { Authorization: key } }, 10_000);
+    if (!r.ok) { lastArtError = `pexels ${r.status}`; return null; }
+    const photos = (await r.json())?.photos || [];
+    if (!photos.length) return null;
+    const ph = photos[pick % photos.length];
+    const src = orientation === "portrait" ? ph.src?.portrait : orientation === "landscape" ? ph.src?.landscape : ph.src?.large;
+    const img = await timed(src || ph.src?.large, {}, 15_000);
+    if (!img.ok) return null;
+    return `data:image/jpeg;base64,${b64(new Uint8Array(await img.arrayBuffer()))}`;
+  } catch (e) { lastArtError = `pexels: ${String(e)}`; return null; }
+}
+
+/** Free, keyless AI images (Pollinations) — last-resort fallback so designs are never text-only. */
+async function freePaint(prompt: string, w: number, h: number, seed: number): Promise<string | null> {
+  try {
+    const scale = Math.min(1, 1024 / Math.max(w, h));
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt + ". No text, no letters, no logos, no watermark.")}?width=${Math.round(w * scale)}&height=${Math.round(h * scale)}&model=flux&nologo=true&seed=${seed}`;
+    const r = await timed(url, {}, 60_000);
+    const type = (r.headers.get("content-type") || "").split(";")[0];
+    if (!r.ok || !type.startsWith("image/")) { lastArtError = `pollinations ${r.status}`; return null; }
+    return `data:${type};base64,${b64(new Uint8Array(await r.arrayBuffer()))}`;
+  } catch (e) { lastArtError = `pollinations: ${String(e)}`; return null; }
+}
+
+/** Picture for a design: client's photo → real stock photo → Cloudflare FLUX → Pollinations. */
+async function picture(o: { art?: string | null; photo_query?: string }, composition: string, w: number, h: number, i: number) {
+  const full = `${o.art}. ${composition} High-end advertising photography, crisp detail, natural skin tones, professional lighting.`;
+  const stock = o.photo_query ? await stockPhoto(o.photo_query, w, h, i) : null;
+  if (stock) return { uri: stock, source: "stock" };
+  if (o.art) {
+    const cf = await paint(full, w, h);
+    if (cf) return { uri: cf, source: "flux" };
+    await new Promise((r) => setTimeout(r, i * 1500));
+    const pl = await freePaint(full, w, h, Math.floor(Math.random() * 1e6));
+    if (pl) return { uri: pl, source: "pollinations" };
+  }
+  return { uri: null, source: "none" };
 }
 
 type Copy = { brand: string; headline: string; subline: string; details: string[]; cta: string };
@@ -199,7 +247,7 @@ function aspectOf(b64data: string): number | undefined {
   return undefined;
 }
 
-type LOpt = { title: string; why: string; layout: string; pair: string; palette: Partial<Palette>; copy: LCopy; art?: string | null; use_photo?: boolean };
+type LOpt = { title: string; why: string; layout: string; pair: string; palette: Partial<Palette>; copy: LCopy; art?: string | null; photo_query?: string; use_photo?: boolean };
 
 function layoutDirectorSystem(category: string, art: boolean) {
   const f = DIY_FORMATS[category];
@@ -222,9 +270,11 @@ RULES (what the world's best designers agree on):
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
 - Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), reference (taste only) or ignore.
 - ART: for layouts that use artwork, write "art": a vivid, specific prompt describing the SUBJECT ONLY (who or what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style) that tells the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never include text, letters, logos or brand names. Composition and background are added automatically. Use null for layouts marked (no artwork). If the client uploaded a photo to feature, set "use_photo": true where it fits (person layouts like campaign, webinar, magazine, quote, or product hero).
-${art ? "" : "- Artwork generation is unavailable right now: prefer layouts that work without art (editorial_list, type_poster, webinar with uploaded photo) and set art to null.\n"}
+- IMAGERY IS ESSENTIAL: great posters are built around a striking picture. At least 3 of the 4 options must use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). For every option with artwork also give "photo_query": 3–6 plain English words to find a REAL stock photo of the subject (e.g. "nigerian friends laughing phone", "african woman chef kitchen", "students graduation africa").
+- Add a short "badge" in copy when the brief has an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000") — it becomes a round sticker.
+- Think first: "summary" = one sentence restating what the client needs, for whom, and the single most important message. Then make every option serve that message.
 Reply with JSON only, exactly this shape (omit empty copy fields):
-{"assets":[{"name":"img1","role":"logo"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":""},"art":"subject prompt or null","use_photo":false}]}`;
+{"summary":"one sentence","assets":[{"name":"img1","role":"logo"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
 }
 
 function designerSystem(category: string) {
@@ -356,8 +406,33 @@ async function readLink(url: string): Promise<{ text?: string; image?: { mime: s
   } catch { return { text: `Link ${url}: could not be opened.` }; }
 }
 
+async function healthCheck() {
+  const out: Record<string, unknown> = { time: new Date().toISOString() };
+  try {
+    const b = pickBrain();
+    out.brain = b.kind;
+    if (b.kind === "gemini") {
+      const tried: Record<string, string> = {};
+      for (const m of [...GEMINI_PLANNERS, ...GEMINI_DESIGNERS.filter((x) => !GEMINI_PLANNERS.includes(x))]) {
+        const r = await timed(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: "POST", headers: { "x-goog-api-key": b.key, "content-type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Say OK" }] }], generationConfig: { maxOutputTokens: 5 } }) }, 15_000).catch((e) => ({ ok: false, status: String(e) } as unknown as Response));
+        tried[m] = r.ok ? "ok" : String(r.status);
+      }
+      out.gemini_models = tried;
+    }
+  } catch (e) { out.brain = `missing: ${String(e)}`; }
+  out.cloudflare_configured = artEnabled();
+  if (artEnabled()) { const t = await paint("a red apple on a plain white table", 512, 512); out.cloudflare_test = t ? "ok" : lastArtError; }
+  out.pexels_configured = !!Deno.env.get("PEXELS_API_KEY");
+  if (out.pexels_configured) { lastArtError = ""; const t = await stockPhoto("african woman smiling", 512, 512, 0); out.pexels_test = t ? "ok" : lastArtError || "no result"; }
+  lastArtError = "";
+  const pl = await freePaint("a red apple on a plain white table", 384, 384, 7);
+  out.pollinations_test = pl ? "ok" : lastArtError;
+  return out;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "GET" && new URL(req.url).searchParams.has("check")) return json(await healthCheck());
   try {
     const brain = pickBrain();
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -393,7 +468,7 @@ serve(async (req) => {
     const imgs: Img[] = [];
     imgData.forEach((m) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data }); });
     for (const l of linkResults) if (l.image && imgs.length < 8) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
-    const art = artEnabled();
+    const art = true; // pictures always available (stock / FLUX / Pollinations fallback)
 
     const id = crypto.randomUUID();
     let roles: Role[] = [];
@@ -444,17 +519,18 @@ serve(async (req) => {
         const P = normPalette(o.palette);
         const composition = layout.art(P.bg);
         const usePhoto = !!(o.use_photo && photoUri);
-        const [artUri] = await Promise.all([
-          usePhoto ? Promise.resolve(photoUri) : composition && o.art && art ? paint(`${o.art}. ${composition} High-end advertising photography, crisp detail, natural skin tones, professional lighting.`, format.w, format.h) : Promise.resolve(null),
+        const [pic] = await Promise.all([
+          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(o, composition, format.w, format.h, i) : Promise.resolve({ uri: null, source: "none" }),
           ensureFonts(pair, layout.id),
         ]);
+        const artUri = pic.uri;
         const svg0 = layout.render({ W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null });
         const svg = await finalise(svg0, {});
         const path = `diy/results/${day}/${id}/${i + 1}.svg`;
         const { error } = await db.storage.from(BUCKET).upload(path, new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
         if (error) throw error;
         const fixed: LOpt = { ...o, layout: layout.id, pair, palette: P };
-        return { title: o.title, why: o.why, style: layout.id, spec: JSON.stringify(fixed), art: o.art || null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
+        return { title: o.title, why: o.why, style: layout.id, picture: pic.source, spec: JSON.stringify(fixed), art: o.art || null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
       }));
     } else {
       // ===== Logos: drawn as clean vector marks =====
