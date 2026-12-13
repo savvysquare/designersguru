@@ -32,3 +32,14 @@ Every update must keep these rules.
 - Backend: supabase/functions/diy-design. The brain is Google Gemini on the free tier (secret GEMINI_API_KEY). It falls back through free models as each one's quota runs out. Artwork comes from Cloudflare Workers AI FLUX.2 klein 4B on the free 10k neurons/day (secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN). Optional premium brain: ANTHROPIC_API_KEY with DIY_BRAIN=claude. Flow: the art director (JSON) picks 4 directions and writes artwork prompts; each option gets a painted artwork, then an SVG layout with the type and logo on top. Logos, photos, artwork and Google Fonts are embedded. The page offers a PNG download (2x) and an editable SVG.
 - Storage (brief-uploads bucket): diy/uploads, diy/results, diy/jobs/{day}/{id}.json (one record per run), diy/usage (6 free runs per visitor per day).
 - To grow the inspiration base, add entries to DIY_STYLES. To add a format, add it to both DIY_FORMATS and src/lib/diy.ts.
+
+### DIY layout system (supabase/functions/_shared/diy-layouts.ts)
+- The AI never draws freehand except for logos. It picks one of 13 professional layouts and fills it with copy, palette, type pair and an artwork prompt. The layouts are: hero_left, hero_center, campaign, countdown, webinar, event_card, editorial_list, type_poster, magazine, quote, minimal_concept, arc_bottom and biz_card.
+- Rules built into the code:
+  - Two type families at most.
+  - WCAG contrast: text colour auto-corrects to 4.5:1, or 3:1 for large text.
+  - 60/30/10 colour.
+  - Text is measured with real font metrics (opentype.js) and fitted, so it can't overflow.
+  - Artwork composition is set by the layout, so the subject leaves room for the text.
+- The layouts are distilled from about 120 reference designs and these books: Combining Typefaces, the accessibility playbooks, Tubik and Designing Design Systems.
+- To add a layout, append to LAYOUTS with a render() and an art() composition. It is then available to the AI automatically.

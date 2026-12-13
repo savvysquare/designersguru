@@ -8,6 +8,8 @@ import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
+import opentype from "https://esm.sh/opentype.js@1.3.4";
+import { catalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -150,6 +152,79 @@ ${library}
 
 Reply with JSON only, exactly this shape:
 {"copy":{"brand":"","headline":"","subline":"","details":[""],"cta":""},"assets":[{"name":"img1","role":"logo|photo|reference|ignore"}],"options":[{"style_id":"","title":"2–4 words","why":"one short sentence","spec":"full spec"${art ? ',"art":"prompt or null"' : ""}}]} with exactly 4 options.`;
+}
+
+
+// ---------- Exact text measurement for the layout system (real font metrics via opentype.js) ----------
+// deno-lint-ignore no-explicit-any
+const ttf = new Map<string, any>();
+const nearestWeight = (family: string, w: number) => { const ws = (DIY_FONTS[family] || "400").split(";").map(Number); return ws.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), ws[0]); };
+async function loadFont(family: string, weight: number) {
+  const w = nearestWeight(family, weight), key = `${family}:${w}`;
+  if (ttf.has(key)) return;
+  try {
+    const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, "+")}:wght@${w}`)).text();
+    const url = /url\((https:[^)]+\.ttf)\)/.exec(css)?.[1];
+    if (url) ttf.set(key, opentype.parse(await (await fetch(url)).arrayBuffer()));
+  } catch (e) { console.error("font", key, e); }
+}
+setMeasurer((t, family, weight, size) => {
+  const f = ttf.get(`${family}:${nearestWeight(family, weight)}`);
+  if (f) { try { return f.getAdvanceWidth(t, size, { kerning: true }); } catch { /* fall through */ } }
+  return t.length * size * (/Anton|Bebas/.test(family) ? 0.43 : 0.56);
+});
+const EXTRA_FONTS: Record<string, [string, number][]> = { countdown: [["Anton", 400]], magazine: [["Anton", 400], ["Playfair Display", 900], ["Playfair Display", 700]], editorial_list: [["Playfair Display", 400]], quote: [["Playfair Display", 900]] };
+async function ensureFonts(pair: PairId, layout: string) {
+  const p = PAIRS[pair];
+  const list: [string, number][] = [[p.d.f, p.d.w], [p.b.f, p.b.w], [p.b.f, p.b.bw], ...(EXTRA_FONTS[layout] || [])];
+  await Promise.all(list.map(([f, w]) => loadFont(f, w)));
+}
+
+/** Width/height ratio of a PNG or JPEG (for placing logos precisely). */
+function aspectOf(b64data: string): number | undefined {
+  try {
+    const bin = atob(b64data.slice(0, 120000));
+    const at = (i: number) => bin.charCodeAt(i);
+    if (bin.startsWith("\x89PNG")) { const w = (at(16) << 24) | (at(17) << 16) | (at(18) << 8) | at(19), h = (at(20) << 24) | (at(21) << 16) | (at(22) << 8) | at(23); return h ? w / h : undefined; }
+    if (at(0) === 0xff && at(1) === 0xd8) {
+      let i = 2;
+      while (i < bin.length - 9) {
+        if (at(i) !== 0xff) { i++; continue; }
+        const m = at(i + 1);
+        if (m >= 0xc0 && m <= 0xc3) { const h = (at(i + 5) << 8) | at(i + 6), w = (at(i + 7) << 8) | at(i + 8); return h ? w / h : undefined; }
+        i += 2 + ((at(i + 2) << 8) | at(i + 3));
+      }
+    }
+  } catch { /* ignore */ }
+  return undefined;
+}
+
+type LOpt = { title: string; why: string; layout: string; pair: string; palette: Partial<Palette>; copy: LCopy; art?: string | null; use_photo?: boolean };
+
+function layoutDirectorSystem(category: string, art: boolean) {
+  const f = DIY_FORMATS[category];
+  return `You are the senior art director at Guru Designers, a world-class studio in Nigeria. A client dropped everything they have into one box — rough notes, any spelling, links, documents and images. That is their BRIEF (not a prompt — most clients cannot describe design well). Read all of it and extract what matters (brand, offer, audience, details, colours, tone). Every decision is yours; they must love at least one of four options on the first try.
+
+Deliverable: ${f.brief}. Canvas ${f.w}×${f.h}px.
+You do NOT draw. You choose layouts from our professional layout system (built from the best Nigerian and international work) and fill them perfectly.
+
+LAYOUTS for this format:
+${catalog(category)}
+
+TYPE PAIRS (display + text face):
+${pairCatalog()}
+
+RULES (what the world's best designers agree on):
+- Copy: fix spelling and grammar; keep names, prices, dates, phone numbers, handles and addresses EXACTLY as given; never invent contact details, prices, dates or names. Headline max 7 words (quotes max 22). Keep all text on the design under ~30 words — less text looks more premium. Mark 1–2 accent words in the headline with *asterisks*.
+- Colour 60/30/10: bg is the dominant 60%, surface the supporting 30%, accent the 10% for highlights and buttons; accent2 is a deep supporting tone for bars and ribbons. Use the client's brand or logo colours when known; otherwise colours that suit the industry and mood. Text must contrast strongly with its background (4.5:1). Full 6-digit hex only.
+- Type: one pair per design, chosen for mood. One focal point. Generous negative space.
+- Four options = four clearly different layouts where possible, each with its own palette and type pair. Option 1 is the safest, most on-brief; option 4 the boldest. If the client sent designs they like or past work, option 2 should evolve that style.
+- contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
+- Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), reference (taste only) or ignore.
+- ART: for layouts that use artwork, write "art": a vivid, specific prompt describing the SUBJECT ONLY (who or what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style) that tells the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never include text, letters, logos or brand names. Composition and background are added automatically. Use null for layouts marked (no artwork). If the client uploaded a photo to feature, set "use_photo": true where it fits (person layouts like campaign, webinar, magazine, quote, or product hero).
+${art ? "" : "- Artwork generation is unavailable right now: prefer layouts that work without art (editorial_list, type_poster, webinar with uploaded photo) and set art to null.\n"}
+Reply with JSON only, exactly this shape (omit empty copy fields):
+{"assets":[{"name":"img1","role":"logo"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":""},"art":"subject prompt or null","use_photo":false}]}`;
 }
 
 function designerSystem(category: string) {
@@ -320,58 +395,112 @@ serve(async (req) => {
     for (const l of linkResults) if (l.image && imgs.length < 8) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
     const art = artEnabled();
 
-    // 1) Art direction
-    let plan: Plan;
-    if (variationOf?.spec) {
-      plan = {
-        copy: body.copy || { brand: "", headline: "", subline: "", details: [], cta: "" },
-        assets: Array.isArray(body.roles) ? body.roles : [],
-        options: [1, 2, 3, 4].map((n) => ({
-          style_id: "variation", title: `${variationOf.title} · take ${n}`, why: "A fresh take on the option you picked.", art: variationOf.art || null,
-          spec: `${variationOf.spec}\n\nThis is take ${n} of 4: keep the same direction, palette family, fonts and exact text, but create a fresh composition${n > 2 ? " with a different focal point and graphic motif" : " with different accent details"}. It must be just as polished.`,
-        })),
-      };
-    } else {
+    const id = crypto.randomUUID();
+    let roles: Role[] = [];
+    let copyOut: unknown = null;
+    // deno-lint-ignore no-explicit-any
+    let results: PromiseSettledResult<any>[];
+
+    const briefParts = (): Part[] => {
       const parts: Part[] = [{ text: `The client wants a ${format.label}. Everything they dropped in:\n\n"""\n${text || "(no text — work from the files)"}\n"""\n\n${imgs.length ? `Images attached, in order: ${imgs.map((i) => i.name).join(", ")}.` : "No images attached."}` }];
       imgs.forEach((i) => { parts.push({ text: `${i.name}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
       for (const d of docParts) if (d) parts.push(d);
       for (const l of linkResults) if (l.text) parts.push({ text: l.text });
-      plan = parseJson<Plan>(await think(brain, "plan", artDirectorSystem(category, art), parts));
-      if (!plan?.options?.length) throw new Error("art director returned no options");
-      plan.options = plan.options.slice(0, 4);
-    }
+      return parts;
+    };
 
-    // 2) Paint + design all four in parallel
-    const roles = (plan.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
-    const placeable = roles.filter((a) => a.role === "logo" || a.role === "photo");
-    const id = crypto.randomUUID();
-    const results = await Promise.allSettled(plan.options.map(async (o, i) => {
-      const artUri = art && o.art && category !== "logo" ? await paint(o.art, format.w, format.h) : null;
-      const assets: Record<string, string> = Object.fromEntries(placeable.map((a) => { const im = imgs.find((x) => x.name === a.name)!; return [a.name, `data:${im.mime};base64,${im.data}`]; }));
-      if (artUri) assets.art = artUri;
-      const listed = [artUri ? "asset:art (the artwork for this design)" : "", ...placeable.map((a) => `asset:${a.name} (${a.role})`)].filter(Boolean);
-      const parts: Part[] = [{ text: `Design this ${format.label} (${format.w}×${format.h}).\n\nDirection: ${o.title}\n\nSpec:\n${o.spec}\n\n${listed.length ? `Images you may place: ${listed.join(", ")}. They are shown below.` : "No images to place — design with vector graphics and type only."}${!artUri && o.art ? "\nThe planned artwork is unavailable, so replace it with a rich vector treatment in the same palette." : ""}` }];
-      if (artUri) { parts.push({ text: "asset:art:" }); parts.push({ media: { mime: "image/jpeg", data: artUri.split(",")[1] } }); }
-      for (const a of placeable) { const im = imgs.find((x) => x.name === a.name)!; parts.push({ text: `asset:${a.name} (${a.role}):` }); parts.push({ media: { mime: im.mime, data: im.data } }); }
-      const svg = await finalise(await think(brain, "design", designerSystem(category), parts), assets);
-      const path = `diy/results/${day}/${id}/${i + 1}.svg`;
-      const { error } = await db.storage.from(BUCKET).upload(path, new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
-      if (error) throw error;
-      return { title: o.title, why: o.why, style: o.style_id, spec: o.spec, art: o.art || null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
-    }));
+    if (category !== "logo") {
+      // ===== Layout system: the AI picks and fills professional layouts; we render them exactly =====
+      let opts: LOpt[];
+      if (variationOf?.spec) {
+        let base: LOpt | null = null;
+        try { base = JSON.parse(variationOf.spec); } catch { /* old format */ }
+        if (!base?.layout) return json({ error: "Please start a new design for more options." }, 400);
+        roles = Array.isArray(body.roles) ? body.roles : [];
+        const alts = layoutsForFormat(category).map((l) => l.id).filter((x) => x !== base!.layout);
+        const pairs = Object.keys(PAIRS).filter((x) => x !== base!.pair);
+        const pal = normPalette(base.palette);
+        opts = [
+          { ...base, title: `${variationOf.title} · fresh art`, why: "Same design, new artwork." },
+          { ...base, pair: pairs[Math.floor(Math.random() * pairs.length)], title: `${variationOf.title} · new type`, why: "Same layout with a different type personality." },
+          { ...base, layout: alts[Math.floor(Math.random() * alts.length)] || base.layout, title: `${variationOf.title} · new layout`, why: "Your words and colours in a different layout." },
+          { ...base, palette: { ...pal, bg: pal.accent, accent: pal.bg }, title: `${variationOf.title} · colour flip`, why: "Same idea with the colours turned around." },
+        ];
+      } else {
+        const planned = parseJson<{ assets?: Role[]; options: LOpt[] }>(await think(brain, "plan", layoutDirectorSystem(category, art), briefParts()));
+        if (!planned?.options?.length) throw new Error("art director returned no options");
+        roles = (planned.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
+        opts = planned.options.slice(0, 4);
+      }
+      const logoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "logo"));
+      const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
+      const logoUri = logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null;
+      const photoUri = photoImg ? `data:${photoImg.mime};base64,${photoImg.data}` : null;
+      const allowed = layoutsForFormat(category);
+      copyOut = opts[0]?.copy || null;
+      results = await Promise.allSettled(opts.map(async (o, i) => {
+        const layout = layoutFor(o.layout) && allowed.some((l) => l.id === o.layout) ? layoutFor(o.layout)! : allowed[i % allowed.length];
+        const pair = (o.pair in PAIRS ? o.pair : "jakarta") as PairId;
+        const P = normPalette(o.palette);
+        const composition = layout.art(P.bg);
+        const usePhoto = !!(o.use_photo && photoUri);
+        const [artUri] = await Promise.all([
+          usePhoto ? Promise.resolve(photoUri) : composition && o.art && art ? paint(`${o.art}. ${composition} High-end advertising photography, crisp detail, natural skin tones, professional lighting.`, format.w, format.h) : Promise.resolve(null),
+          ensureFonts(pair, layout.id),
+        ]);
+        const svg0 = layout.render({ W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null });
+        const svg = await finalise(svg0, {});
+        const path = `diy/results/${day}/${id}/${i + 1}.svg`;
+        const { error } = await db.storage.from(BUCKET).upload(path, new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
+        if (error) throw error;
+        const fixed: LOpt = { ...o, layout: layout.id, pair, palette: P };
+        return { title: o.title, why: o.why, style: layout.id, spec: JSON.stringify(fixed), art: o.art || null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
+      }));
+    } else {
+      // ===== Logos: drawn as clean vector marks =====
+      let plan: Plan;
+      if (variationOf?.spec) {
+        plan = {
+          copy: body.copy || { brand: "", headline: "", subline: "", details: [], cta: "" },
+          assets: Array.isArray(body.roles) ? body.roles : [],
+          options: [1, 2, 3, 4].map((n) => ({
+            style_id: "variation", title: `${variationOf.title} · take ${n}`, why: "A fresh take on the option you picked.", art: null,
+            spec: `${variationOf.spec}\n\nThis is take ${n} of 4: keep the same direction, palette family, fonts and exact text, but explore a fresh, equally polished version of the mark.`,
+          })),
+        };
+      } else {
+        plan = parseJson<Plan>(await think(brain, "plan", artDirectorSystem(category, false), briefParts()));
+        if (!plan?.options?.length) throw new Error("art director returned no options");
+        plan.options = plan.options.slice(0, 4);
+      }
+      roles = (plan.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
+      copyOut = plan.copy;
+      const placeable = roles.filter((a) => a.role === "logo" || a.role === "photo");
+      results = await Promise.allSettled(plan.options.map(async (o, i) => {
+        const assets: Record<string, string> = Object.fromEntries(placeable.map((a) => { const im = imgs.find((x) => x.name === a.name)!; return [a.name, `data:${im.mime};base64,${im.data}`]; }));
+        const listed = placeable.map((a) => `asset:${a.name} (${a.role})`);
+        const parts: Part[] = [{ text: `Design this ${format.label} (${format.w}×${format.h}).\n\nDirection: ${o.title}\n\nSpec:\n${o.spec}\n\n${listed.length ? `Images you may place: ${listed.join(", ")}. They are shown below.` : "No images to place — design with vector graphics and type only."}` }];
+        for (const a of placeable) { const im = imgs.find((x) => x.name === a.name)!; parts.push({ text: `asset:${a.name} (${a.role}):` }); parts.push({ media: { mime: im.mime, data: im.data } }); }
+        const svg = await finalise(await think(brain, "design", designerSystem(category), parts), assets);
+        const path = `diy/results/${day}/${id}/${i + 1}.svg`;
+        const { error } = await db.storage.from(BUCKET).upload(path, new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
+        if (error) throw error;
+        return { title: o.title, why: o.why, style: o.style_id, spec: o.spec, art: null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
+      }));
+    }
     const options = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     if (!options.length) {
       const reason = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
       throw reason?.reason instanceof EngineError ? reason.reason : new Error("no designs");
     }
 
-    const manifest = { id, at: new Date().toISOString(), brain: brain.kind, art, category, text, files, links, roles, copy: plan.copy, options: options.map(({ spec: _s, ...o }) => o) };
+    const manifest = { id, at: new Date().toISOString(), brain: brain.kind, art, category, text, files, links, roles, copy: copyOut, options: options.map(({ spec: _s, ...o }) => o) };
     await Promise.all([
       db.storage.from(BUCKET).upload(`diy/jobs/${day}/${id}.json`, new Blob([JSON.stringify(manifest)], { type: "application/json" }), { upsert: true }),
       db.storage.from(BUCKET).upload(`diy/usage/${day}/${who}-${id}.txt`, new Blob(["1"]), { upsert: true }),
     ]);
 
-    return json({ id, copy: plan.copy, roles, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
+    return json({ id, copy: copyOut, roles, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
   } catch (e) {
     console.error("diy-design", e);
     const code = e instanceof EngineError ? e.code : "other";

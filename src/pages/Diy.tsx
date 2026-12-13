@@ -229,7 +229,7 @@ export default function Diy() {
                 {typeof result.remaining === "number" && <p className="text-xs text-muted-foreground">{result.remaining} free design runs left today</p>}
               </div>
               {result.copy?.headline && (
-                <p className="mt-3 max-w-3xl text-sm text-muted-foreground">We wrote it as: <span className="font-semibold text-foreground">"{result.copy.headline}"</span>{result.copy.subline ? <> — {result.copy.subline}</> : null}</p>
+                <p className="mt-3 max-w-3xl text-sm text-muted-foreground">We wrote it as: <span className="font-semibold text-foreground">"{result.copy.headline.replace(/\*/g, "")}"</span>{result.copy.subline ? <> — {result.copy.subline.replace(/\*/g, "")}</> : null}</p>
               )}
               <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 {result.options.map((o, i) => (

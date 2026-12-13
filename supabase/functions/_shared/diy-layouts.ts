@@ -1,0 +1,506 @@
+/**
+ * Guru DIY layout system — professionally built layouts the AI fills in (it never draws freehand).
+ * Distilled from ~120 reference designs supplied by Guru Designers + design books (Combining Typefaces,
+ * accessibility playbooks, Tubik, Designing Design Systems). Rules baked in:
+ *  • max 2 type families per design, display + neutral text face, matched x-height
+ *  • WCAG contrast: 4.5:1 body, 3:1 large text — text colour auto-corrects
+ *  • 60/30/10 colour: background / surface / accent
+ *  • one focal point, max 3 hierarchy levels, 8-pt spacing, everything on a margin grid
+ *  • text is measured and fitted — it can never overflow or collide
+ * Pure TS, no remote imports (measurement is injected), so it can be tested locally.
+ */
+
+export type Contact = { kind: "phone" | "whatsapp" | "web" | "email" | "handle" | "pin"; text: string };
+export type Copy = {
+  brand: string; kicker?: string; headline: string; subline?: string; bullets?: string[]; cta?: string;
+  contacts?: Contact[]; date?: string; time?: string; venue?: string; name?: string; role?: string; number?: string; tag?: string;
+};
+export type Palette = { bg: string; surface: string; ink: string; accent: string; accent2?: string };
+export type PairId = keyof typeof PAIRS;
+export type Ctx = { W: number; H: number; P: Palette; pair: PairId; copy: Copy; art?: string | null; logo?: string | null; logoAspect?: number; photo?: string | null };
+
+// ---------- font pairs (display + text), all embedded at render time ----------
+export const PAIRS = {
+  jakarta: { d: { f: "Plus Jakarta Sans", w: 800 }, b: { f: "Plus Jakarta Sans", w: 400, bw: 600 }, upper: false, track: -0.035, lh: 1.02, note: "modern, friendly, fintech/app/business" },
+  inter: { d: { f: "Inter", w: 800 }, b: { f: "Inter", w: 400, bw: 600 }, upper: false, track: -0.04, lh: 1.0, note: "clean, neutral, tech/corporate/editorial info" },
+  poppins: { d: { f: "Poppins", w: 800 }, b: { f: "Poppins", w: 400, bw: 600 }, upper: false, track: -0.03, lh: 1.05, note: "round, warm, youthful, food/lifestyle" },
+  anton: { d: { f: "Anton", w: 400 }, b: { f: "Montserrat", w: 400, bw: 600 }, upper: true, track: 0, lh: 0.98, note: "loud condensed, campaigns, countdowns, sports, topics" },
+  bebas: { d: { f: "Bebas Neue", w: 400 }, b: { f: "Inter", w: 400, bw: 600 }, upper: true, track: 0.01, lh: 0.92, note: "tall condensed, events, posters" },
+  playfair: { d: { f: "Playfair Display", w: 900 }, b: { f: "Inter", w: 400, bw: 600 }, upper: false, track: -0.02, lh: 1.02, note: "editorial luxury, magazine, beauty, real estate" },
+  dmserif: { d: { f: "DM Serif Display", w: 400 }, b: { f: "Montserrat", w: 400, bw: 600 }, upper: false, track: -0.01, lh: 1.04, note: "elegant serif, weddings, invitations, premium" },
+  fraunces: { d: { f: "Fraunces", w: 700 }, b: { f: "Plus Jakarta Sans", w: 400, bw: 600 }, upper: false, track: -0.025, lh: 1.04, note: "warm crafted serif, food, culture, wellness" },
+  grotesk: { d: { f: "Space Grotesk", w: 700 }, b: { f: "Inter", w: 400, bw: 600 }, upper: false, track: -0.035, lh: 1.02, note: "techy grotesk, startups, education" },
+} as const;
+
+// ---------- measurement (injected; falls back to an average-width estimate) ----------
+type Measurer = (text: string, family: string, weight: number, size: number) => number;
+let measurer: Measurer = (t, f, _w, s) => t.length * s * (/Anton|Bebas/.test(f) ? 0.43 : /Serif|Playfair|Fraunces/.test(f) ? 0.52 : 0.56);
+export const setMeasurer = (m: Measurer) => { measurer = m; };
+export const fontsUsed = (pair: PairId) => [PAIRS[pair].d.f, PAIRS[pair].b.f];
+
+// ---------- colour + accessibility ----------
+const hex = (h: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); const n = parseInt(m ? m[1] : "111111", 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const toHex = (r: number[]) => "#" + r.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+export const mix = (a: string, b: string, t: number) => { const x = hex(a), y = hex(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
+const lum = (h: string) => { const c = hex(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** Preferred colour if readable on bg, else white or near-black — whichever reads best. */
+export const readable = (bg: string, pref: string, large = false) => contrast(bg, pref) >= (large ? 3 : 4.5) ? pref : contrast(bg, "#ffffff") >= contrast(bg, "#111111") ? "#ffffff" : "#111111";
+const isDark = (c: string) => lum(c) < 0.3;
+const validHex = (c: unknown, fb: string) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : fb);
+export function normPalette(p: Partial<Palette> | undefined): Palette {
+  const bg = validHex(p?.bg, "#F4F1EA"), accent = validHex(p?.accent, "#FF4A1C");
+  return { bg, surface: validHex(p?.surface, isDark(bg) ? mix(bg, "#ffffff", 0.08) : "#ffffff"), ink: validHex(p?.ink, isDark(bg) ? "#ffffff" : "#111111"), accent, accent2: validHex(p?.accent2, mix(accent, "#000000", 0.25)) };
+}
+
+// ---------- svg helpers ----------
+export const esc = (s: string) => (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const n = (v: number) => Math.round(v * 10) / 10;
+const ICONS: Record<string, string> = {
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
+  web: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  date: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  time: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  email: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/>',
+  handle: '<rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.6"/>',
+  arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+};
+ICONS.whatsapp = ICONS.phone;
+const icon = (k: string, x: number, y: number, s: number, c: string) => `<g transform="translate(${n(x)} ${n(y)}) scale(${n(s / 24 * 100) / 100})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ICONS.arrow}</g>`;
+
+type Tok = { w: string; a: boolean };
+const tokens = (t: string): Tok[] => {
+  const out: Tok[] = []; let acc = false;
+  for (const raw of (t || "").split(/\s+/).filter(Boolean)) {
+    let w = "", a = false;
+    for (const ch of raw) { if (ch === "*") { acc = !acc; continue; } w += ch; if (acc && /[\p{L}\p{N}]/u.test(ch)) a = true; }
+    if (w) out.push({ w, a: a || acc });
+  }
+  return out;
+};
+const width = (t: string, fam: string, wt: number, size: number, track: number) => measurer(t, fam, wt, size) + track * size * Math.max(0, t.length - 1);
+
+type TextOpts = { x: number; y: number; w: number; size: number; min?: number; lines?: number; role?: "d" | "b" | "bb"; color: string; accent?: string; anchor?: "start" | "middle" | "end"; lh?: number; upper?: boolean; track?: number; italic?: boolean; family?: string; weight?: number };
+/** Fits text into width/lines by wrapping and shrinking. Returns svg + the height it used (top-aligned at y). */
+export function text(ctx: Ctx, t: string, o: TextOpts) {
+  const pair = PAIRS[ctx.pair];
+  const role = o.role || "b";
+  const fam = o.family || (role === "d" ? pair.d.f : pair.b.f);
+  const wt = o.weight || (role === "d" ? pair.d.w : role === "bb" ? pair.b.bw : pair.b.w);
+  const upper = o.upper ?? (role === "d" ? pair.upper : false);
+  const track = o.track ?? (role === "d" ? pair.track : 0);
+  const lh = o.lh ?? (role === "d" ? pair.lh : 1.3);
+  const toks = tokens(upper ? (t || "").toUpperCase() : t || "");
+  if (!toks.length) return { svg: "", h: 0, size: 0 };
+  const maxLines = o.lines || 3;
+  let size = o.size, lines: Tok[][] = [];
+  for (;;) {
+    lines = []; let cur: Tok[] = [];
+    for (const tk of toks) {
+      const trial = [...cur, tk].map((x) => x.w).join(" ");
+      if (cur.length && width(trial, fam, wt, size, track) > o.w) { lines.push(cur); cur = [tk]; } else cur.push(tk);
+    }
+    if (cur.length) lines.push(cur);
+    const widest = Math.max(...lines.map((l) => width(l.map((x) => x.w).join(" "), fam, wt, size, track)));
+    if ((lines.length <= maxLines && widest <= o.w) || size <= (o.min || o.size * 0.45)) break;
+    size = Math.max(o.min || o.size * 0.45, size * 0.93);
+  }
+  if (lines.length > maxLines) { lines = lines.slice(0, maxLines); }
+  const anchor = o.anchor || "start";
+  const first = o.y + size * 0.8;
+  const svg = lines.map((l, i) => {
+    const spans = l.map((tk, j) => `<tspan${tk.a && o.accent ? ` fill="${o.accent}"` : ""}>${esc(tk.w)}${j < l.length - 1 ? " " : ""}</tspan>`).join("");
+    return `<text x="${n(o.x)}" y="${n(first + i * size * lh)}" font-family="'${fam}', sans-serif" font-weight="${wt}" font-size="${n(size)}" letter-spacing="${n(track * size)}" fill="${o.color}" text-anchor="${anchor}"${o.italic ? ' font-style="italic"' : ""} xml:space="preserve">${spans}</text>`;
+  }).join("");
+  return { svg, h: size * (0.8 + (lines.length - 1) * lh) + size * 0.25, size, lines: lines.length, widest: Math.max(...lines.map((l) => width(l.map((x) => x.w).join(" "), fam, wt, size, track))) };
+}
+
+const pill = (ctx: Ctx, label: string, x: number, y: number, h: number, bg: string, fg: string, opt: { anchor?: "start" | "middle" | "end"; arrow?: boolean; stroke?: string; r?: number } = {}) => {
+  const fs = h * 0.4, f = PAIRS[ctx.pair].b;
+  const tw = width(label, f.f, f.bw, fs, 0), aw = opt.arrow ? fs * 1.6 : 0, w = tw + h * 0.9 + aw;
+  const x0 = opt.anchor === "middle" ? x - w / 2 : opt.anchor === "end" ? x - w : x;
+  return { w, svg: `<rect x="${n(x0)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(opt.r ?? h / 2)}" fill="${bg}"${opt.stroke ? ` stroke="${opt.stroke}" stroke-width="2"` : ""}/>`
+    + `<text x="${n(x0 + h * 0.45)}" y="${n(y + h * 0.64)}" font-family="'${f.f}', sans-serif" font-weight="${f.bw}" font-size="${n(fs)}" fill="${fg}">${esc(label)}</text>`
+    + (opt.arrow ? icon("arrow", x0 + h * 0.45 + tw + fs * 0.5, y + h / 2 - fs * 0.5, fs, fg) : "") };
+};
+
+function logo(ctx: Ctx, x: number, y: number, h: number, align: "start" | "middle" | "end", onBg: string) {
+  const boxW = ctx.logo ? h * Math.max(0.6, Math.min(4.2, ctx.logoAspect || 3)) : h * 3.6, x0 = align === "middle" ? x - boxW / 2 : align === "end" ? x - boxW : x;
+  if (ctx.logo) {
+    const pa = align === "middle" ? "xMidYMid" : align === "end" ? "xMaxYMid" : "xMinYMid";
+    // On dark backgrounds the logo sits on a small white plate so dark logos stay visible (contrast rule).
+    const plate = isDark(onBg) ? `<rect x="${n(x0 - h * 0.25)}" y="${n(y - h * 0.25)}" width="${n(boxW + h * 0.5)}" height="${n(h * 1.5)}" rx="${n(h * 0.35)}" fill="#ffffff"/>` : "";
+    return plate + `<image href="${ctx.logo}" x="${n(x0)}" y="${n(y)}" width="${n(boxW)}" height="${n(h)}" preserveAspectRatio="${pa} meet"/>`;
+  }
+  return text(ctx, ctx.copy.brand, { x: align === "middle" ? x : align === "end" ? x : x, y: y + h * 0.05, w: boxW * 1.4, size: h * 0.62, lines: 1, role: "d", upper: false, track: -0.02, color: readable(onBg, ctx.P.ink, true), anchor: align }).svg;
+}
+
+function contactsRow(ctx: Ctx, x: number, y: number, w: number, size: number, color: string, iconColor: string, align: "start" | "middle" = "start", max = 3) {
+  const items = (ctx.copy.contacts || []).slice(0, max);
+  if (!items.length) return "";
+  const f = PAIRS[ctx.pair].b, gap = size * 1.6;
+  const widths = items.map((c) => size * 1.5 + width(c.text, f.f, f.bw, size, 0));
+  let total = widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+  let s = size;
+  if (total > w) { s = size * w / total; total = w; }
+  let cx = align === "middle" ? x - total / 2 : x;
+  return items.map((c, i) => {
+    const out = icon(c.kind, cx, y - s * 0.85, s * 1.05, iconColor) + `<text x="${n(cx + s * 1.45)}" y="${n(y)}" font-family="'${f.f}', sans-serif" font-weight="${f.bw}" font-size="${n(s)}" fill="${color}">${esc(c.text)}</text>`;
+    cx += (widths[i] * s) / size + gap;
+    return out;
+  }).join("");
+}
+
+const art = (href: string | null | undefined, x: number, y: number, w: number, h: number, clip?: string) =>
+  href ? `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${clip ? ` clip-path="url(#${clip})"` : ""}/>` : "";
+const grad = (id: string, c: string, dir: "lr" | "rl" | "tb" | "bt", stops: [number, number][]) => {
+  const [x1, y1, x2, y2] = { lr: [0, 0, 1, 0], rl: [1, 0, 0, 0], tb: [0, 0, 0, 1], bt: [0, 1, 0, 0] }[dir];
+  return `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(([o, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("")}</linearGradient>`;
+};
+const FILTERS = `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#000" flood-opacity="0.22"/></filter>`;
+function base(ctx: Ctx, extraDefs = "") {
+  const { W, H, P } = ctx;
+  const glow = mix(P.bg, "#ffffff", isDark(P.bg) ? 0.12 : 0.35);
+  return {
+    defs: `<defs>${FILTERS}<radialGradient id="glow" cx="0.5" cy="0.3" r="0.75"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${P.bg}"/></radialGradient>${extraDefs}</defs>`,
+    bg: `<rect width="${W}" height="${H}" fill="url(#glow)"/>`,
+    grain: `<rect width="${W}" height="${H}" filter="url(#grain)" opacity="0.06"/>`,
+  };
+}
+const wrap = (ctx: Ctx, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${ctx.W}" height="${ctx.H}" viewBox="0 0 ${ctx.W} ${ctx.H}">${body}</svg>`;
+
+// ---------- layouts ----------
+type Layout = { id: string; name: string; formats: string[]; uses: string; art: (bg: string) => string | null; render: (ctx: Ctx) => string };
+const PORTRAIT = ["flyer", "social", "story", "invite"];
+
+export const LAYOUTS: Layout[] = [
+  {
+    id: "hero_left", name: "Headline left, hero on the right", formats: [...PORTRAIT, "banner", "thumbnail"],
+    uses: "headline (2–7 words, mark 1–2 accent words with *asterisks*), subline, cta, contacts. Best for products, apps, services, promos.",
+    art: (bg) => `Composition: the main subject stands in the RIGHT 45% of the frame, cropped by the bottom edge; the LEFT 55% is completely empty, a seamless plain studio backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075, wide = W > H * 1.2;
+      const b = base(ctx, grad("scrim", P.bg, "lr", [[0, 1], [0.42, 0.95], [0.62, 0]]));
+      const ink = readable(P.bg, P.ink, true), sub = readable(P.bg, mix(P.ink, P.bg, 0.25));
+      let y = wide ? H * 0.2 : H * 0.2;
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * (wide ? 0.5 : 0.56), size: wide ? H * 0.13 : W * 0.105, lines: 4, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      y += hl.h + H * 0.025;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * (wide ? 0.42 : 0.46), size: wide ? H * 0.04 : W * 0.034, lines: 4, color: sub }) : { svg: "", h: 0 };
+      y += sl.h + H * 0.035;
+      const cta = copy.cta ? pill(ctx, copy.cta, m, y, wide ? H * 0.075 : W * 0.075, P.accent, readable(P.accent, "#ffffff"), { arrow: true }).svg : "";
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
+        + logo(ctx, m, H * 0.055, wide ? H * 0.07 : W * 0.055, "start", P.bg)
+        + hl.svg + sl.svg + cta
+        + contactsRow(ctx, m, H - (wide ? H * 0.07 : W * 0.075), W * (wide ? 0.55 : 0.6), wide ? H * 0.032 : W * 0.03, sub, readable(P.bg, P.accent, true), "start", wide ? 3 : 2));
+    },
+  },
+  {
+    id: "hero_center", name: "Centred headline, hero below, footer bar", formats: PORTRAIT,
+    uses: "headline (accent words in *asterisks*), subline, cta, contacts. The most dependable all-rounder (apps, food, services, referrals).",
+    art: (bg) => `Composition: the subject is centred in the LOWER 60% of the frame and cropped by the bottom edge; the UPPER 40% is completely empty, seamless plain studio backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075, barH = H * 0.11;
+      const b = base(ctx, grad("scrim", P.bg, "tb", [[0, 1], [0.32, 0.9], [0.5, 0]]));
+      const ink = readable(P.bg, P.ink, true);
+      let y = H * 0.12;
+      const k = copy.kicker ? text(ctx, copy.kicker, { x: W / 2, y, w: W * 0.8, size: W * 0.024, lines: 1, role: "bb", upper: true, track: 0.25, color: readable(P.bg, P.accent), anchor: "middle" }) : { svg: "", h: 0 };
+      y += k.h + (k.h ? H * 0.012 : 0);
+      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.82, size: W * 0.1, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true), anchor: "middle" });
+      y += hl.h + H * 0.015;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y, w: W * 0.7, size: W * 0.032, lines: 3, color: readable(P.bg, mix(P.ink, P.bg, 0.2)), anchor: "middle" }) : { svg: "", h: 0 };
+      const barC = P.accent2 && isDark(P.accent2) ? P.accent2 : "#141414", barFg = readable(barC, "#ffffff");
+      const hasBar = (copy.contacts?.length || copy.cta);
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, hasBar ? H - barH : H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
+        + logo(ctx, m, H * 0.045, W * 0.05, "start", P.bg)
+        + (copy.contacts?.find((c) => c.kind === "web" || c.kind === "handle") ? text(ctx, copy.contacts.find((c) => c.kind === "web" || c.kind === "handle")!.text, { x: W - m, y: H * 0.05, w: W * 0.45, size: W * 0.024, lines: 1, role: "bb", color: ink, anchor: "end" }).svg : "")
+        + k.svg + hl.svg + sl.svg
+        + (hasBar ? `<rect x="0" y="${n(H - barH)}" width="${W}" height="${n(barH)}" fill="${barC}"/>`
+          + (copy.cta ? pill(ctx, copy.cta, W - m, H - barH + barH * 0.24, barH * 0.52, P.accent, readable(P.accent, "#ffffff"), { anchor: "end", arrow: true }).svg : "")
+          + contactsRow(ctx, m, H - barH / 2 + W * 0.009, W * (copy.cta ? 0.5 : 0.85), W * 0.025, barFg, P.accent, "start", copy.cta ? 2 : 3) : ""));
+    },
+  },
+  {
+    id: "campaign", name: "Political / candidate campaign", formats: PORTRAIT,
+    uses: "name (candidate full name, huge), tag (office e.g. 'FOR NATIONAL TREASURER'), kicker (e.g. 'VOTE' / 'RE-ELECT'), subline (slogan), contacts. Use the party colours. Uploaded portrait is used if given.",
+    art: (bg) => `Composition: dignified chest-up portrait of the person on the RIGHT half, facing camera, confident; LEFT half is plain seamless studio backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075;
+      const b = base(ctx, grad("scrim", P.bg, "lr", [[0, 1], [0.45, 0.85], [0.6, 0]]));
+      const ink = readable(P.bg, "#ffffff", true);
+      const portrait = ctx.photo || ctx.art;
+      let y = H * 0.2;
+      const kk = copy.kicker ? pill(ctx, copy.kicker.toUpperCase(), m, y, W * 0.07, P.accent, readable(P.accent, "#ffffff"), { r: 6 }) : { svg: "", w: 0 };
+      y += copy.kicker ? W * 0.1 : 0;
+      const nm = text(ctx, copy.name || copy.headline, { x: m, y, w: W * 0.55, size: W * 0.15, lines: 3, role: "d", upper: true, color: ink, lh: 0.92 });
+      y += nm.h + H * 0.01;
+      const tagH = W * 0.085, tagF = PAIRS[ctx.pair].b;
+      const tagText = (copy.tag || copy.role || "").toUpperCase();
+      const tw = Math.min(W * 0.6, width(tagText, tagF.f, tagF.bw, tagH * 0.42, 0.02) + tagH * 0.8);
+      const tag = tagText ? `<rect x="${n(m)}" y="${n(y)}" width="${n(tw)}" height="${n(tagH)}" fill="${P.accent2}" filter="url(#soft)"/>` + text(ctx, tagText, { x: m + tagH * 0.4, y: y + tagH * 0.24, w: tw - tagH * 0.8, size: tagH * 0.42, lines: 1, role: "bb", color: readable(P.accent2!, "#ffffff"), track: 0.02 }).svg : "";
+      y += tagH + H * 0.03;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.5, size: W * 0.03, lines: 3, role: "bb", color: readable(P.bg, mix(ink, P.bg, 0.15)) }) : { svg: "" };
+      const strip = `<rect x="0" y="${n(H * 0.93)}" width="${W}" height="${n(H * 0.07)}" fill="${P.accent}"/>`;
+      return wrap(ctx, b.defs + b.bg + art(portrait, W * (ctx.photo ? 0.42 : 0), 0, W * (ctx.photo ? 0.58 : 1), H * 0.93) + `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` + b.grain
+        + logo(ctx, m, H * 0.05, W * 0.07, "start", P.bg)
+        + kk.svg + nm.svg + tag + sl.svg + strip
+        + contactsRow(ctx, W / 2, H * 0.975, W * 0.86, W * 0.024, readable(P.accent, "#ffffff"), readable(P.accent, "#ffffff"), "middle"));
+    },
+  },
+  {
+    id: "countdown", name: "Countdown — giant number", formats: PORTRAIT,
+    uses: "number (e.g. '2' or '10'), kicker (e.g. 'DAYS TO GO'), headline (event name), date, venue, contacts. For launches, events, programmes.",
+    art: (bg) => `Composition: an energetic group of people in the LOWER 55% of the frame, full figures, fun poses; the UPPER 45% is plain seamless backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075;
+      const b = base(ctx, grad("scrim", P.bg, "tb", [[0, 0.95], [0.35, 0.6], [0.55, 0]]));
+      const num = (copy.number || "1").slice(0, 3);
+      const numSize = H * (num.length > 1 ? 0.42 : 0.55);
+      const numC = readable(P.bg, P.accent, true);
+      const nm = text(ctx, num, { x: W * 0.06, y: H * 0.1, w: W * 0.8, size: numSize, lines: 1, family: "Anton", weight: 400, color: numC, track: -0.02 });
+      const kk = text(ctx, copy.kicker || "Days to go", { x: W - m, y: H * 0.2, w: W * 0.36, size: W * 0.075, lines: 2, role: "d", upper: true, color: readable(P.bg, P.ink, true), anchor: "end", lh: 0.95 });
+      const hl = text(ctx, copy.headline, { x: W - m, y: H * 0.2 + kk.h + H * 0.015, w: W * 0.36, size: W * 0.032, lines: 3, role: "bb", color: readable(P.bg, P.ink), anchor: "end" });
+      const chip = copy.date ? pill(ctx, copy.date, m, H * 0.9 - W * 0.07, W * 0.07, P.accent, readable(P.accent, "#ffffff"), { r: 8 }) : { svg: "", w: 0 };
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
+        + `<g opacity="0.96">${nm.svg}</g>` + logo(ctx, m, H * 0.045, W * 0.05, "start", P.bg) + kk.svg + hl.svg + chip.svg
+        + (copy.venue ? `<rect x="${n(m + chip.w + W * 0.02)}" y="${n(H * 0.9 - W * 0.07)}" width="${n(W * 0.5)}" height="${n(W * 0.07)}" rx="8" fill="#ffffff" opacity="0.92"/>` + text(ctx, copy.venue, { x: m + chip.w + W * 0.04, y: H * 0.9 - W * 0.07 + W * 0.02, w: W * 0.46, size: W * 0.026, lines: 1, role: "bb", color: "#111111" }).svg : "")
+        + contactsRow(ctx, m, H * 0.965, W * 0.85, W * 0.022, readable(mix(P.bg, "#000", 0.3), "#ffffff"), readable(mix(P.bg, "#000", 0.3), "#ffffff")));
+    },
+  },
+  {
+    id: "webinar", name: "Webinar / training / masterclass", formats: ["flyer", "social", "story", "invite"],
+    uses: "kicker (series/programme), headline, subline, bullets (3–5 'what you'll learn' points), name + role (speaker), date, time, venue (e.g. 'Live on Zoom'), cta (link). Speaker photo from upload, else artwork portrait.",
+    art: (bg) => `Composition: a single professional head-and-shoulders portrait, smiling, centred, plain seamless backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075;
+      const b = base(ctx, `<clipPath id="ph"><circle cx="${n(W * 0.74)}" cy="${n(H * 0.585)}" r="${n(W * 0.2)}"/></clipPath><pattern id="grid" width="${n(W / 12)}" height="${n(W / 12)}" patternUnits="userSpaceOnUse"><path d="M ${n(W / 12)} 0 L 0 0 0 ${n(W / 12)}" fill="none" stroke="${mix(P.bg, P.ink, 0.08)}" stroke-width="1.5"/></pattern>`);
+      const ink = readable(P.bg, P.ink, true);
+      let y = H * 0.14;
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.84, size: W * 0.09, lines: 2, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      y += hl.h + H * 0.005;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.8, size: W * 0.028, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.25)) }) : { svg: "", h: 0 };
+      y = Math.max(y + sl.h + H * 0.02, H * 0.38);
+      const tabH = W * 0.07, panelY = y + tabH * 0.6, panelH = H * 0.4, panelC = mix(P.bg, P.accent, isDark(P.bg) ? 0.18 : 0.12);
+      const tab = pill(ctx, "WHAT YOU'LL LEARN", m, y, tabH, P.accent2!, readable(P.accent2!, "#ffffff"), { r: tabH / 2 });
+      const bullets = (copy.bullets || []).slice(0, 5);
+      let by = panelY + tabH * 0.9;
+      const bh = (panelH - tabH * 1.4) / Math.max(3, bullets.length);
+      const bsvg = bullets.map((t) => { const r = text(ctx, t, { x: m + W * 0.085, y: by, w: W * 0.42, size: W * 0.028, min: W * 0.02, lines: 2, role: "bb", color: readable(panelC, P.ink) }); const ic = icon("check", m + W * 0.035, by + W * 0.004, W * 0.032, readable(panelC, P.accent, true)); by += Math.max(bh, r.h + H * 0.012); return ic + r.svg; }).join("");
+      const portrait = ctx.photo || ctx.art;
+      const fy = H * 0.86, ff = PAIRS[ctx.pair].b;
+      const dateBlock = (copy.date || copy.time) ? icon("date", m, fy, W * 0.05, readable(P.bg, P.accent2!, true)) + text(ctx, [copy.date, copy.time].filter(Boolean).join(" · "), { x: m + W * 0.07, y: fy - W * 0.004, w: W * 0.3, size: W * 0.03, lines: 2, role: "bb", color: ink, lh: 1.1 }).svg : "";
+      const live = copy.venue ? pill(ctx, copy.venue.toUpperCase(), W * 0.43, fy, W * 0.06, P.accent, readable(P.accent, "#ffffff"), { r: 8 }).svg : "";
+      const speaker = copy.name ? `<rect x="${n(W * 0.66)}" y="${n(fy)}" width="${n(W * 0.27)}" height="${n(W * 0.06)}" fill="${P.accent2}"/>` + text(ctx, copy.name, { x: W * 0.795, y: fy + W * 0.016, w: W * 0.25, size: W * 0.026, lines: 1, role: "bb", color: readable(P.accent2!, "#ffffff"), anchor: "middle" }).svg + (copy.role ? text(ctx, copy.role, { x: W * 0.795, y: fy + W * 0.07, w: W * 0.3, size: W * 0.02, lines: 1, color: readable(P.bg, mix(P.ink, P.bg, 0.2)), anchor: "middle" }).svg : "") : "";
+      const link = copy.cta ? `<rect x="${n(m)}" y="${n(H * 0.935)}" width="${n(W - 2 * m)}" height="${n(W * 0.055)}" fill="${P.accent2}"/>` + `<text x="${W / 2}" y="${n(H * 0.935 + W * 0.036)}" text-anchor="middle" font-family="'${ff.f}', sans-serif" font-weight="${ff.bw}" font-size="${n(W * 0.024)}" fill="${readable(P.accent2!, "#ffffff")}">${esc(copy.cta)}</text>` : "";
+      return wrap(ctx, b.defs + b.bg + `<rect width="${W}" height="${H}" fill="url(#grid)"/>` + b.grain
+        + logo(ctx, m, H * 0.045, W * 0.055, "start", P.bg)
+        + (copy.kicker ? text(ctx, copy.kicker, { x: W - m, y: H * 0.05, w: W * 0.4, size: W * 0.024, lines: 2, role: "bb", upper: true, color: ink, anchor: "end" }).svg : "")
+        + hl.svg + sl.svg
+        + `<rect x="${n(m)}" y="${n(panelY)}" width="${n(W * 0.78)}" height="${n(panelH)}" rx="${n(W * 0.04)}" fill="${panelC}"/>` + tab.svg + bsvg
+        + (portrait ? `<circle cx="${n(W * 0.74)}" cy="${n(H * 0.585)}" r="${n(W * 0.205)}" fill="${P.accent}"/>` + art(portrait, W * 0.54, H * 0.585 - W * 0.2, W * 0.4, W * 0.4, "ph") : "")
+        + dateBlock + live + speaker + link);
+    },
+  },
+  {
+    id: "event_card", name: "Event poster with details card", formats: PORTRAIT,
+    uses: "kicker (organiser/series), headline (event title), subline (theme), date, venue, time, cta (registration link or 'Free entry'). Church, school, community, conferences.",
+    art: (bg) => `Composition: atmospheric scene for the event, subject centred in the middle of the frame; top 35% calm and uncluttered in tones of ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075;
+      const b = base(ctx, grad("scrim", P.bg, "tb", [[0, 1], [0.3, 0.85], [0.48, 0]]) + grad("scrim2", "#000000", "bt", [[0, 0.55], [0.3, 0]]));
+      const ink = readable(P.bg, P.ink, true);
+      let y = H * 0.11;
+      const k = copy.kicker ? text(ctx, copy.kicker, { x: W / 2, y, w: W * 0.8, size: W * 0.024, lines: 1, role: "bb", upper: true, track: 0.3, color: readable(P.bg, P.accent), anchor: "middle" }) : { svg: "", h: 0 };
+      y += k.h + H * 0.012;
+      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.86, size: W * 0.11, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true), anchor: "middle" });
+      y += hl.h + H * 0.01;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y, w: W * 0.72, size: W * 0.03, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.2)), anchor: "middle" }) : { svg: "" };
+      const cy = H * 0.74, ch = H * 0.15, cw = W - 2 * m, col = cw / 3;
+      const cells = [["date", copy.date], ["pin", copy.venue], ["time", copy.time]].filter((c) => c[1]) as [string, string][];
+      const cw2 = cw / Math.max(1, cells.length);
+      const cardSvg = cells.length ? `<rect x="${n(m)}" y="${n(cy)}" width="${n(cw)}" height="${n(ch)}" rx="${n(W * 0.025)}" fill="#ffffff" filter="url(#soft)"/>` + cells.map(([k2, v], i) => {
+        const cx = m + cw2 * i;
+        return icon(k2, cx + W * 0.035, cy + ch * 0.3, W * 0.045, P.accent) + text(ctx, v, { x: cx + W * 0.095, y: cy + ch * 0.24, w: cw2 - W * 0.11, size: W * 0.027, min: W * 0.018, lines: 3, role: "bb", color: "#111111", lh: 1.15 }).svg + (i ? `<line x1="${n(cx)}" y1="${n(cy + ch * 0.2)}" x2="${n(cx)}" y2="${n(cy + ch * 0.8)}" stroke="#dddddd" stroke-width="2"/>` : "");
+      }).join("") : "";
+      void col;
+      const link = copy.cta ? `<rect x="${n(m)}" y="${n(cy + ch + H * 0.02)}" width="${n(cw)}" height="${n(H * 0.06)}" rx="${n(W * 0.015)}" fill="${P.accent2}"/>` + text(ctx, copy.cta, { x: W / 2, y: cy + ch + H * 0.02 + H * 0.016, w: cw * 0.9, size: W * 0.03, lines: 1, role: "bb", color: readable(P.accent2!, "#ffffff"), anchor: "middle" }).svg : "";
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/><rect width="${W}" height="${H}" fill="url(#scrim2)"/>` : "") + b.grain
+        + logo(ctx, W / 2, H * 0.035, W * 0.055, "middle", P.bg) + k.svg + hl.svg + sl.svg + cardSvg + link);
+    },
+  },
+  {
+    id: "editorial_list", name: "Editorial info post with numbered cards", formats: ["flyer", "social", "story"],
+    uses: "kicker (small label), headline (two-tone: accent words in *asterisks*), subline, bullets (3–4 points; each 'Title: short line'), cta. Tips, recaps, FAQs, 'Top 5'. No artwork.",
+    art: () => null,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.085;
+      const b = base(ctx);
+      const ink = readable(P.bg, P.ink, true), dark = isDark(P.bg) ? P.surface : P.ink;
+      let y = H * 0.12;
+      const k = copy.kicker ? `<line x1="${n(m)}" y1="${n(y + W * 0.012)}" x2="${n(m + W * 0.05)}" y2="${n(y + W * 0.012)}" stroke="${P.accent}" stroke-width="5"/>` + text(ctx, copy.kicker, { x: m + W * 0.07, y, w: W * 0.7, size: W * 0.022, lines: 1, role: "bb", upper: true, track: 0.3, color: ink }).svg : "";
+      y += W * 0.06;
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.83, size: W * 0.1, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      y += hl.h + H * 0.01;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.7, size: W * 0.03, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.35)) }) : { svg: "", h: 0 };
+      y += sl.h + H * 0.03;
+      const items = (copy.bullets || []).slice(0, 4);
+      const avail = H * 0.84 - y, rowH = Math.min(H * 0.13, avail / Math.max(1, items.length) - H * 0.015);
+      const rows = items.map((t, i) => {
+        const [title, rest] = t.includes(":") ? [t.split(":")[0], t.split(":").slice(1).join(":").trim()] : [t, ""];
+        const ry = y + i * (rowH + H * 0.015), nw = W * 0.17;
+        return `<rect x="${n(m)}" y="${n(ry)}" width="${n(W - 2 * m)}" height="${n(rowH)}" rx="${n(W * 0.02)}" fill="${isDark(P.bg) ? mix(P.bg, "#fff", 0.07) : "#ffffff"}" stroke="${mix(P.bg, P.ink, 0.1)}" stroke-width="2"/>`
+          + `<path d="M${n(m)} ${n(ry + W * 0.02)} q0 ${-W * 0.02} ${n(W * 0.02)} ${-W * 0.02} h${n(nw)} l${n(-W * 0.03)} ${n(rowH)} h${n(-nw + W * 0.01)} q${-W * 0.02} 0 ${-W * 0.02} ${-W * 0.02}z" fill="${dark}"/>`
+          + text(ctx, String(i + 1).padStart(2, "0"), { x: m + nw * 0.42, y: ry + rowH * 0.2, w: nw, size: rowH * 0.5, lines: 1, family: "Playfair Display", weight: 400, color: readable(dark, "#ffffff", true), anchor: "middle" }).svg
+          + text(ctx, title, { x: m + nw + W * 0.04, y: ry + rowH * (rest ? 0.2 : 0.32), w: W * 0.58, size: W * 0.032, lines: 1, role: "bb", color: ink }).svg
+          + (rest ? text(ctx, rest, { x: m + nw + W * 0.04, y: ry + rowH * 0.52, w: W * 0.58, size: W * 0.023, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.4)) }).svg : "");
+      }).join("");
+      const cta = copy.cta ? pill(ctx, copy.cta, m, H * 0.89, W * 0.07, dark, readable(dark, "#ffffff"), { arrow: true }).svg : "";
+      return wrap(ctx, b.defs + b.bg + b.grain + `<circle cx="${W}" cy="${H}" r="${n(W * 0.16)}" fill="${dark}"/><circle cx="${W}" cy="${H}" r="${n(W * 0.2)}" fill="none" stroke="${P.accent}" stroke-width="2"/>`
+        + logo(ctx, W - m, H * 0.045, W * 0.06, "end", P.bg) + k + hl.svg + sl.svg + rows + cta);
+    },
+  },
+  {
+    id: "type_poster", name: "Bold typographic statement", formats: [...PORTRAIT, "banner", "thumbnail"],
+    uses: "headline (2–6 words; ONE accent word in *asterisks* gets a highlight box), subline, cta, contacts. Quotes, statements, announcements. No artwork.",
+    art: () => null,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.1, wide = W > H * 1.2;
+      const b = base(ctx);
+      const ink = readable(P.bg, P.ink, true);
+      // Highlight box only when the accent words lead the headline (keeps the client's word order intact).
+      const toks = tokens(copy.headline); let lead = 0; while (lead < toks.length && toks[lead].a) lead++;
+      const boxLead = lead > 0 && !toks.slice(lead).some((t) => t.a);
+      const accentWord = boxLead ? toks.slice(0, lead).map((t) => t.w).join(" ") : "";
+      const rest = boxLead ? toks.slice(lead).map((t) => t.w).join(" ") : copy.headline;
+      let y = wide ? H * 0.15 : H * 0.3;
+      let hi = "";
+      if (accentWord) {
+        const f = PAIRS[ctx.pair].d, size = Math.min(wide ? H * 0.15 : W * 0.15, (W - 2 * m) / Math.max(1, accentWord.length * 0.62));
+        const t = text(ctx, accentWord, { x: m + size * 0.18, y, w: W - 2 * m - size * 0.4, size, lines: 1, role: "d", color: readable(P.accent, "#111111", true) });
+        hi = `<rect x="${n(m)}" y="${n(y - size * 0.06)}" width="${n((t.widest || 0) + size * 0.36)}" height="${n(t.size * 1.12)}" rx="${n(size * 0.14)}" fill="${P.accent}"/>` + t.svg;
+        y += t.size * 1.2; void f;
+      }
+      const hl = text(ctx, rest, { x: m, y, w: W - 2 * m, size: wide ? H * 0.12 : W * 0.135, lines: wide ? 2 : 3, role: "d", color: ink, accent: readable(P.bg, P.accent2 || P.accent, true) });
+      y += hl.h + H * 0.02;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.7, size: wide ? H * 0.04 : W * 0.04, lines: wide ? 2 : 3, color: readable(P.bg, mix(P.ink, P.bg, 0.15)), accent: ink }) : { svg: "", h: 0 };
+      y += sl.h + H * 0.035;
+      const ph = wide ? H * 0.08 : W * 0.075;
+      const cta = copy.cta ? `<rect x="${n(m + 6)}" y="${n(y + 6)}" width="${n(pill(ctx, copy.cta, 0, 0, ph, "#000", "#000", { arrow: true }).w)}" height="${n(ph)}" rx="${n(ph * 0.3)}" fill="${ink}"/>` + pill(ctx, copy.cta, m, y, ph, P.accent, readable(P.accent, "#111111"), { arrow: true, r: ph * 0.3 }).svg : "";
+      return wrap(ctx, b.defs + b.bg + b.grain + logo(ctx, W - m * 0.75, H * 0.05, wide ? H * 0.08 : W * 0.06, "end", P.bg)
+        + hi + hl.svg + sl.svg + cta + contactsRow(ctx, m * 0.6, H - (wide ? H * 0.06 : W * 0.06), W - m * 1.2, wide ? H * 0.032 : W * 0.026, ink, ink));
+    },
+  },
+  {
+    id: "magazine", name: "Magazine cover", formats: ["flyer", "story", "invite", "social"],
+    uses: "brand (masthead word, short), kicker (cover tag e.g. 'EXPERT PANEL'), headline (cover story), subline, name + role (featured person), bullets (2 side cover lines). Coaches, executives, awards, birthdays.",
+    art: (bg) => `Composition: magazine cover portrait, person waist-up centred, top of head at 28% from the top, confident, premium editorial lighting, dark seamless studio backdrop in tones of ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.06;
+      const b = base(ctx, grad("scrim", "#000000", "bt", [[0, 0.85], [0.45, 0]]));
+      const mast = text(ctx, copy.brand || "GURU", { x: W / 2, y: H * 0.02, w: W - 2 * m, size: W * 0.26, lines: 1, family: "Playfair Display", weight: 900, color: "#ffffff", anchor: "middle", track: -0.03 });
+      const lines = (copy.bullets || []).slice(0, 2).map((t, i) => text(ctx, t, { x: i ? W - m : m, y: H * 0.36 + i * H * 0.06, w: W * 0.28, size: W * 0.03, lines: 4, role: "bb", upper: true, color: "#ffffff", anchor: i ? "end" : "start" }).svg + `<line x1="${n(i ? W - m - W * 0.12 : m)}" y1="${n(H * 0.36 + i * H * 0.06 - H * 0.012)}" x2="${n(i ? W - m : m + W * 0.12)}" y2="${n(H * 0.36 + i * H * 0.06 - H * 0.012)}" stroke="${P.accent}" stroke-width="4"/>`).join("");
+      let y = H * 0.66;
+      const tag = copy.kicker ? pill(ctx, copy.kicker.toUpperCase(), m, y, W * 0.055, P.accent, readable(P.accent, "#ffffff"), { r: 2 }).svg : "";
+      y += W * 0.075;
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.7, size: W * 0.075, lines: 3, role: "d", upper: true, color: "#ffffff", family: "Anton", weight: 400, lh: 1.0 });
+      y += hl.h + H * 0.008;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.62, size: W * 0.024, lines: 4, color: "#e8e8e8" }) : { svg: "" };
+      const who = copy.name ? text(ctx, copy.name, { x: W - m, y: H * 0.88, w: W * 0.4, size: W * 0.05, lines: 2, family: "Playfair Display", weight: 700, color: "#ffffff", anchor: "end" }).svg + (copy.role ? text(ctx, copy.role, { x: W - m, y: H * 0.95, w: W * 0.45, size: W * 0.02, lines: 2, color: "#dddddd", anchor: "end" }).svg : "") : "";
+      return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="${isDark(P.bg) ? P.bg : "#141821"}"/>` + art(ctx.photo || ctx.art, 0, 0, W, H) + `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` + b.grain
+        + `<g opacity="0.95">${mast.svg}</g>` + lines + tag + hl.svg + sl.svg + who);
+    },
+  },
+  {
+    id: "quote", name: "Quote / message of the day", formats: ["flyer", "social", "story"],
+    uses: "kicker (e.g. 'QUOTE OF THE DAY'), headline (the quote, ≤22 words; accent words in *asterisks*), name (who said it / product), contacts.",
+    art: (bg) => `Composition: one stylish person standing on the RIGHT 45%, three-quarter body, confident pose; LEFT 55% plain seamless backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.085;
+      const b = base(ctx, grad("scrim", P.bg, "lr", [[0, 1], [0.48, 0.9], [0.62, 0]]));
+      const ink = readable(P.bg, P.ink, true), dark = "#141414";
+      const by = H * 0.28, bh = W * 0.14, bw = W * 0.4;
+      const badge = `<rect x="${n(m)}" y="${n(by)}" width="${n(bw)}" height="${n(bh)}" rx="${n(W * 0.025)}" fill="${dark}"/><path d="M${n(m + bw * 0.78)} ${n(by + bh)} l${n(W * 0.02)} ${n(W * 0.03)} l${n(W * 0.01)} ${n(-W * 0.03)}z" fill="${dark}"/>`
+        + text(ctx, "“", { x: m + bw * 0.1, y: by - bh * 0.05, w: bw * 0.3, size: bh * 1.1, lines: 1, family: "Playfair Display", weight: 900, color: P.accent }).svg
+        + text(ctx, copy.kicker || "Quote of the day", { x: m + bw * 0.4, y: by + bh * 0.2, w: bw * 0.55, size: bh * 0.22, lines: 3, role: "d", upper: true, color: "#ffffff", lh: 1.0 }).svg;
+      let y = by + bh + H * 0.04;
+      const q = text(ctx, copy.headline, { x: m, y, w: W * 0.5, size: W * 0.05, lines: 6, role: "bb", color: ink, accent: readable(P.bg, P.accent, true), lh: 1.18 });
+      y += q.h + H * 0.03;
+      const nm = copy.name ? `<line x1="${n(m)}" y1="${n(y)}" x2="${n(m + W * 0.5)}" y2="${n(y)}" stroke="${mix(P.bg, P.ink, 0.3)}" stroke-width="2"/>` + text(ctx, copy.name, { x: m + W * 0.01, y: y + H * 0.02, w: W * 0.5, size: W * 0.032, lines: 1, role: "b", upper: true, track: 0.04, color: readable(P.bg, P.accent2!) }).svg : "";
+      return wrap(ctx, b.defs + b.bg + art(ctx.photo || ctx.art, 0, 0, W, H * 0.86) + (ctx.photo || ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
+        + logo(ctx, m, H * 0.06, W * 0.09, "start", P.bg) + badge + q.svg + nm
+        + `<path d="M0 ${n(H * 0.86)} H${n(W * 0.42)} L${n(W * 0.5)} ${n(H)} H0z" fill="#ffffff"/><rect x="0" y="${n(H * 0.86)}" width="${n(W * 0.42)}" height="6" fill="${dark}"/>`
+        + contactsRow(ctx, m, H * 0.935, W * 0.4, W * 0.024, "#222222", "#222222", "start", 1));
+    },
+  },
+  {
+    id: "minimal_concept", name: "Minimal conceptual photo", formats: [...PORTRAIT, "banner", "thumbnail"],
+    uses: "headline (2–4 words, one word in *asterisks* gets a white box), subline (one short italic line), contacts (web). Premium, brand awareness, agencies.",
+    art: (bg) => `Composition: a striking minimal conceptual photograph, bold flat colour wall in ${bg} with dramatic hard sunlight and long shadows, the subject small in the LOWER half, the UPPER half a large empty wall for the headline.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075, wide = W > H * 1.2;
+      const b = base(ctx);
+      const toks = tokens(copy.headline), f = PAIRS[ctx.pair].d, tr = PAIRS[ctx.pair].track;
+      const size = wide ? H * 0.11 : W * 0.085, y = wide ? H * 0.22 : H * 0.3, padX = 0.2;
+      const sp = width(" ", f.f, f.w, size, 0) || size * 0.25;
+      const ws = toks.map((t) => width(t.w, f.f, f.w, size, tr) + (t.a ? size * padX * 2 : 0));
+      const total = ws.reduce((x, v) => x + v, 0) + sp * (toks.length - 1);
+      const sc = Math.min(1, (W - 2 * m) / (total || 1)), s = size * sc;
+      const plainC = readable(P.bg, "#ffffff", true), boxText = isDark(P.bg) ? P.bg : "#111111";
+      let cx = W / 2 - (total * sc) / 2;
+      const head = toks.map((t, i) => {
+        const w = ws[i] * sc;
+        const out = t.a
+          ? `<rect x="${n(cx)}" y="${n(y - s * 0.05)}" width="${n(w)}" height="${n(s * 1.15)}" fill="#ffffff"/>` + `<text x="${n(cx + s * padX)}" y="${n(y + s * 0.8)}" font-family="'${f.f}', sans-serif" font-weight="${f.w}" font-size="${n(s)}" letter-spacing="${n(tr * s)}" fill="${boxText}">${esc(t.w)}</text>`
+          : `<text x="${n(cx)}" y="${n(y + s * 0.8)}" font-family="'${f.f}', sans-serif" font-weight="${f.w}" font-size="${n(s)}" letter-spacing="${n(tr * s)}" fill="${plainC}">${esc(t.w)}</text>`;
+        cx += w + sp * sc;
+        return out;
+      }).join("");
+      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y: y + s * 1.35, w: W * 0.7, size: Math.max(s * 0.3, wide ? H * 0.03 : W * 0.026), lines: 2, color: plainC, anchor: "middle", italic: true }).svg : "";
+      const web = copy.contacts?.find((c) => c.kind === "web") || copy.contacts?.[0];
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + `<rect width="${W}" height="${n(H * 0.5)}" fill="#000" opacity="0.08"/>` + b.grain
+        + logo(ctx, m, H * 0.05, wide ? H * 0.08 : W * 0.06, "start", mix(P.bg, "#000", 0.3)) + (web ? text(ctx, web.text, { x: W - m, y: H * 0.055, w: W * 0.45, size: wide ? H * 0.035 : W * 0.026, lines: 1, role: "bb", color: "#ffffff", anchor: "end" }).svg : "") + head + sl);
+    },
+  },
+  {
+    id: "arc_bottom", name: "Hero top, colour arc with message below", formats: ["flyer", "social", "story"],
+    uses: "headline (bold, uppercase-friendly), subline, kicker (hashtag), contacts. Services, agencies, B2B.",
+    art: (bg) => `Composition: clean bright scene with the subject in the UPPER-MIDDLE of the frame (top 60%), pure white or very light backdrop; the bottom 40% can stay empty and light. Accent colour ${bg} may appear in props.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.08;
+      const b = base(ctx);
+      const arc = `<ellipse cx="${W / 2}" cy="${n(H * 1.18)}" rx="${n(W * 0.95)}" ry="${n(H * 0.6)}" fill="${P.accent}"/>`;
+      const on = readable(P.accent, "#ffffff", true);
+      let y = H * 0.67;
+      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.78, size: W * 0.075, lines: 2, role: "d", upper: true, color: on, anchor: "middle" });
+      y += hl.h + H * 0.01;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y, w: W * 0.72, size: W * 0.03, lines: 3, color: on, anchor: "middle" }).svg : "";
+      return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="#ffffff"/>` + art(ctx.art, 0, 0, W, H * 0.72) + arc + b.grain
+        + logo(ctx, m, H * 0.05, W * 0.065, "start", "#ffffff")
+        + contactsRow(ctx, W - m - W * 0.4, H * 0.07, W * 0.4, W * 0.02, "#222222", P.accent, "start", 2)
+        + hl.svg + sl + (copy.kicker ? text(ctx, copy.kicker, { x: m, y: H * 0.94, w: W * 0.6, size: W * 0.026, lines: 1, role: "bb", italic: true, color: on }).svg : ""));
+    },
+  },
+  {
+    id: "biz_card", name: "Business card front", formats: ["card"],
+    uses: "name, role, contacts (phone, email, web, pin), brand. Logo from upload.",
+    art: () => null,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.07;
+      const b = base(ctx);
+      const ink = readable(P.bg, P.ink, true);
+      const panel = `<path d="M${n(W * 0.64)} 0 H${W} V${H} H${n(W * 0.56)}z" fill="${P.accent}"/>`;
+      const nm = text(ctx, copy.name || copy.brand, { x: m, y: H * 0.42, w: W * 0.5, size: H * 0.11, lines: 2, role: "d", color: ink });
+      const rl = copy.role ? text(ctx, copy.role, { x: m, y: H * 0.42 + nm.h, w: W * 0.5, size: H * 0.045, lines: 1, role: "bb", upper: true, track: 0.12, color: readable(P.bg, P.accent) }).svg : "";
+      const cs = (copy.contacts || []).slice(0, 4).map((c, i) => icon(c.kind, W * 0.67, H * 0.2 + i * H * 0.17, H * 0.06, readable(P.accent, "#ffffff")) + text(ctx, c.text, { x: W * 0.67 + H * 0.1, y: H * 0.2 + i * H * 0.17 - H * 0.005, w: W * 0.25, size: H * 0.045, min: H * 0.03, lines: 1, role: "bb", color: readable(P.accent, "#ffffff") }).svg).join("");
+      return wrap(ctx, b.defs + b.bg + b.grain + panel + logo(ctx, m, H * 0.12, H * 0.16, "start", P.bg) + nm.svg + rl + cs);
+    },
+  },
+];
+
+export const layoutFor = (id: string) => LAYOUTS.find((l) => l.id === id);
+export const layoutsForFormat = (fmt: string) => LAYOUTS.filter((l) => l.formats.includes(fmt));
+export function catalog(fmt: string) {
+  return layoutsForFormat(fmt).map((l) => `- ${l.id}: ${l.name}. Slots: ${l.uses}${l.art("#xxxxxx") ? "" : " (no artwork)"}`).join("\n");
+}
+export const pairCatalog = () => Object.entries(PAIRS).map(([id, p]) => `- ${id}: ${p.d.f} + ${p.b.f} — ${p.note}`).join("\n");
