@@ -138,7 +138,7 @@ async function fetchImage(url: string, max = 6_000_000) {
   const type = (img.headers.get("content-type") || "image/jpeg").split(";")[0];
   if (!/^image\/(jpeg|png|webp)$/.test(type)) return null;
   const bytes = new Uint8Array(await img.arrayBuffer());
-  return bytes.length > max ? null : `data:${type};base64,${b64(bytes)}`;
+  return bytes.length > max ? null : `data:${type};base64,${b64(bytes.buffer)}`;
 }
 async function stockPhoto(query: string, w: number, h: number, pick: number): Promise<string | null> {
   if (!query) return null;
@@ -177,7 +177,7 @@ async function freePaint(prompt: string, w: number, h: number, seed: number): Pr
     const r = await timed(url, {}, 60_000);
     const type = (r.headers.get("content-type") || "").split(";")[0];
     if (!r.ok || !type.startsWith("image/")) { lastArtError = `pollinations ${r.status}`; return null; }
-    return `data:${type};base64,${b64(new Uint8Array(await r.arrayBuffer()))}`;
+    return `data:${type};base64,${b64(await r.arrayBuffer())}`;
   } catch (e) { lastArtError = `pollinations: ${String(e)}`; return null; }
 }
 
