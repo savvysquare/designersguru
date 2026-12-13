@@ -131,22 +131,42 @@ async function paint(prompt: string, w: number, h: number): Promise<string | nul
   } catch (e) { lastArtError = `cloudflare: ${String(e)}`; console.error(lastArtError); return null; }
 }
 
-/** Real stock photography (Pexels, free for commercial use; needs a free PEXELS_API_KEY). */
+/** Real stock photography, free for commercial use. Tries Pexels (PEXELS_API_KEY) → Pixabay (PIXABAY_API_KEY) → Openverse (CC0/public domain, no key). */
+async function fetchImage(url: string, max = 6_000_000) {
+  const img = await timed(url, { headers: { "User-Agent": "GuruDesignersDIY/1.0 (+https://designers.guru)" } }, 15_000);
+  if (!img.ok) return null;
+  const type = (img.headers.get("content-type") || "image/jpeg").split(";")[0];
+  if (!/^image\/(jpeg|png|webp)$/.test(type)) return null;
+  const bytes = new Uint8Array(await img.arrayBuffer());
+  return bytes.length > max ? null : `data:${type};base64,${b64(bytes)}`;
+}
 async function stockPhoto(query: string, w: number, h: number, pick: number): Promise<string | null> {
-  const key = Deno.env.get("PEXELS_API_KEY");
-  if (!key || !query) return null;
-  try {
-    const orientation = h > w * 1.15 ? "portrait" : w > h * 1.15 ? "landscape" : "square";
-    const r = await timed(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&orientation=${orientation}&per_page=8`, { headers: { Authorization: key } }, 10_000);
+  if (!query) return null;
+  const portrait = h > w * 1.15, landscape = w > h * 1.15;
+  const tries: (() => Promise<string | null>)[] = [];
+  const pexels = Deno.env.get("PEXELS_API_KEY"), pixabay = Deno.env.get("PIXABAY_API_KEY");
+  if (pexels) tries.push(async () => {
+    const r = await timed(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&orientation=${portrait ? "portrait" : landscape ? "landscape" : "square"}&per_page=8`, { headers: { Authorization: pexels } }, 10_000);
     if (!r.ok) { lastArtError = `pexels ${r.status}`; return null; }
-    const photos = (await r.json())?.photos || [];
-    if (!photos.length) return null;
-    const ph = photos[pick % photos.length];
-    const src = orientation === "portrait" ? ph.src?.portrait : orientation === "landscape" ? ph.src?.landscape : ph.src?.large;
-    const img = await timed(src || ph.src?.large, {}, 15_000);
-    if (!img.ok) return null;
-    return `data:image/jpeg;base64,${b64(new Uint8Array(await img.arrayBuffer()))}`;
-  } catch (e) { lastArtError = `pexels: ${String(e)}`; return null; }
+    const ph = ((await r.json())?.photos || [])[pick % 8];
+    return ph ? fetchImage(portrait ? ph.src.portrait : landscape ? ph.src.landscape : ph.src.large) : null;
+  });
+  if (pixabay) tries.push(async () => {
+    const r = await timed(`https://pixabay.com/api/?key=${pixabay}&q=${encodeURIComponent(query)}&image_type=photo&orientation=${portrait ? "vertical" : landscape ? "horizontal" : "all"}&safesearch=true&per_page=12`, {}, 10_000);
+    if (!r.ok) { lastArtError = `pixabay ${r.status}`; return null; }
+    const hits = (await r.json())?.hits || [];
+    const hit = hits[pick % Math.max(1, hits.length)];
+    return hit ? fetchImage(hit.largeImageURL || hit.webformatURL) : null;
+  });
+  tries.push(async () => {
+    const r = await timed(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&license=cc0,pdm&category=photograph&aspect_ratio=${portrait ? "tall" : landscape ? "wide" : "square"}&page_size=12&mature=false`, { headers: { "User-Agent": "GuruDesignersDIY/1.0" } }, 10_000);
+    if (!r.ok) { lastArtError = `openverse ${r.status}`; return null; }
+    const res = ((await r.json())?.results || []).filter((x: { width?: number }) => !x.width || x.width >= 700);
+    for (let k = 0; k < Math.min(3, res.length); k++) { const got = await fetchImage(res[(pick + k) % res.length].url).catch(() => null); if (got) return got; }
+    return null;
+  });
+  for (const t of tries) { const got = await t().catch((e) => { lastArtError = String(e); return null; }); if (got) return got; }
+  return null;
 }
 
 /** Free, keyless AI images (Pollinations) — last-resort fallback so designs are never text-only. */
@@ -422,8 +442,8 @@ async function healthCheck() {
   } catch (e) { out.brain = `missing: ${String(e)}`; }
   out.cloudflare_configured = artEnabled();
   if (artEnabled()) { const t = await paint("a red apple on a plain white table", 512, 512); out.cloudflare_test = t ? "ok" : lastArtError; }
-  out.pexels_configured = !!Deno.env.get("PEXELS_API_KEY");
-  if (out.pexels_configured) { lastArtError = ""; const t = await stockPhoto("african woman smiling", 512, 512, 0); out.pexels_test = t ? "ok" : lastArtError || "no result"; }
+  out.pixabay_configured = !!Deno.env.get("PIXABAY_API_KEY");
+  lastArtError = ""; const st = await stockPhoto("african woman smiling", 1080, 1350, 0); out.stock_photo_test = st ? "ok" : lastArtError || "no result";
   lastArtError = "";
   const pl = await freePaint("a red apple on a plain white table", 384, 384, 7);
   out.pollinations_test = pl ? "ok" : lastArtError;
