@@ -19,8 +19,8 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 // Free Gemini models, best first. When one hits its daily/minute quota we move to the next (separate quotas).
-const GEMINI_PLANNERS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
-const GEMINI_DESIGNERS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite"];
+const GEMINI_PLANNERS = ["gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const GEMINI_DESIGNERS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"];
 const CLAUDE_MODEL = "claude-sonnet-5-5";
 const ART_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"; // Apache-2.0, commercial use OK
 const DAILY_LIMIT = 6; // design runs per visitor per day (each run = 4 options)
@@ -514,6 +514,7 @@ serve(async (req) => {
     for (const l of linkResults) if (l.image && imgs.length < 8) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
     const art = true; // pictures always available (stock / FLUX / Pollinations fallback)
 
+    const t0 = Date.now();
     const id = crypto.randomUUID();
     let roles: Role[] = [];
     let copyOut: unknown = null;
@@ -552,7 +553,7 @@ serve(async (req) => {
         if (!planned?.options?.length) throw new Error("art director returned no options");
         // Self-review: a second look by the art director against the checklist (catches weak copy, clashing colours, sameness).
         let finalPlan = planned;
-        try {
+        if (Date.now() - t0 < 45_000) try {
           const critique = parseJson<typeof planned>(await think(brain, "plan", `You are the creative director reviewing your team's plan before it goes to a paying client. Fix anything weak and return the improved plan in the SAME JSON shape (all fields). Checklist:
 - Does every option clearly serve the summary's one message and one action? Is each headline specific, emotional and under 7 words (no clichés)?
 - Are ALL facts (names, prices, dates, phones, handles, addresses) exactly as in the brief, and nothing invented?
