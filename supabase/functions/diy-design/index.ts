@@ -10,7 +10,7 @@ import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
 import { BOOK_PRINCIPLES, libraryCatalog, playbookCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
-import { catalog, enforceBrand, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
+import { catalog, enforceBrand, setBrandPair, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -227,7 +227,21 @@ Reply with JSON only, exactly this shape:
 // ---------- Exact text measurement for the layout system (real font metrics via opentype.js) ----------
 // deno-lint-ignore no-explicit-any
 const ttf = new Map<string, any>();
-const nearestWeight = (family: string, w: number) => { const ws = (DIY_FONTS[family] || "400").split(";").map(Number); return ws.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), ws[0]); };
+const BRAND_FONT_WEIGHTS: Record<string, string> = {};
+const fontWeights = (family: string) => DIY_FONTS[family] || BRAND_FONT_WEIGHTS[family] || "400";
+/** Checks a family exists on Google Fonts and which weights it has. */
+async function probeFont(family: string): Promise<number[]> {
+  const fam = family.trim().replace(/["']/g, "");
+  if (!fam || fam.length > 40) return [];
+  if (DIY_FONTS[fam]) return DIY_FONTS[fam].split(";").map(Number);
+  const ok = await Promise.all([400, 500, 600, 700, 800, 900].map(async (w) => {
+    try { const r = await fetch(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam).replace(/%20/g, "+")}:wght@${w}`); return r.ok ? w : 0; } catch { return 0; }
+  }));
+  const ws = ok.filter(Boolean);
+  if (ws.length) BRAND_FONT_WEIGHTS[fam] = ws.join(";");
+  return ws;
+}
+const nearestWeight = (family: string, w: number) => { const ws = fontWeights(family).split(";").map(Number); return ws.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), ws[0]); };
 async function loadFont(family: string, weight: number) {
   const w = nearestWeight(family, weight), key = `${family}:${w}`;
   if (ttf.has(key)) return;
@@ -382,8 +396,8 @@ async function finalise(raw: string, assets: Record<string, string>) {
   let svg = sanitise(m[0]);
   for (const [name, dataUri] of Object.entries(assets)) svg = svg.replaceAll(`asset:${name}`, dataUri);
   svg = svg.replace(/href\s*=\s*["']asset:[a-z0-9]+["']/gi, 'href="#"'); // any asset the client didn't supply
-  const used = Object.keys(DIY_FONTS).filter((f) => svg.includes(f));
-  const css = (await Promise.all(used.map((f) => fontFaces(f, DIY_FONTS[f]).catch(() => "")))).join("");
+  const used = [...Object.keys(DIY_FONTS), ...Object.keys(BRAND_FONT_WEIGHTS)].filter((f) => svg.includes(`'${f}'`));
+  const css = (await Promise.all(used.map((f) => fontFaces(f, fontWeights(f)).catch(() => "")))).join("");
   if (css) svg = svg.replace(/<svg([^>]*)>/i, `<svg$1><defs><style>${css}</style></defs>`);
   if (!/xmlns:xlink/.test(svg)) svg = svg.replace(/<svg/i, '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
   return svg;
@@ -559,6 +573,7 @@ serve(async (req) => {
     let roles: Role[] = [];
     let copyOut: unknown = null;
     let brandColorsOut: string[] = [];
+    let brandFontsOut: string[] = [];
     // deno-lint-ignore no-explicit-any
     let results: PromiseSettledResult<any>[];
 
@@ -581,7 +596,7 @@ serve(async (req) => {
 ${playbookCatalog()}
 
 Reply with JSON only:
-{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":[],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
+{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":["exact font names used by the brand, from their site/brand guide, or the closest Google Fonts match to the lettering in their logo and past designs; headline font first"],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
       } catch (e) { console.error("research skipped", e); }
     }
 
@@ -643,9 +658,25 @@ ${JSON.stringify(planned)}` }]));
       const allowed = layoutsForFormat(category);
       copyOut = opts[0]?.copy || null;
       brandColorsOut = brandColors;
+      // Brand fonts: from the research (brand guide / logo lettering) and fonts found on their website. Used by EVERY option when available.
+      let brandPair = false;
+      if (!variationOf || body.brandFonts) {
+        const candidates = [...new Set([...(Array.isArray(body.brandFonts) ? body.brandFonts : []), ...(((research?.brand as { fonts_seen?: string[] } | undefined)?.fonts_seen) || []), ...linkResults.flatMap((l) => l.fonts || [])].map((f) => String(f).trim()).filter(Boolean))].slice(0, 4);
+        const found: { f: string; ws: number[] }[] = [];
+        for (const f of candidates) { const ws = await probeFont(f); if (ws.length) found.push({ f, ws }); if (found.length === 2) break; }
+        if (found.length) {
+          const d = found[0], b = found[1] || found[0];
+          const heavy = (ws: number[]) => ws.filter((w) => w >= 700)[0] || Math.max(...ws);
+          const regular = (ws: number[]) => ws.includes(400) ? 400 : Math.min(...ws);
+          const semi = (ws: number[]) => ws.find((w) => w >= 600) || Math.max(...ws);
+          setBrandPair({ f: d.f, w: heavy(d.ws) }, { f: b.f, w: regular(b.ws), bw: semi(b.ws) });
+          brandPair = true;
+          brandFontsOut = found.map((x) => x.f);
+        }
+      }
       results = await Promise.allSettled(opts.map(async (o, i) => {
         const layout = layoutFor(o.layout) && allowed.some((l) => l.id === o.layout) ? layoutFor(o.layout)! : allowed[i % allowed.length];
-        const pair = (o.pair in PAIRS ? o.pair : "jakarta") as PairId;
+        const pair = (brandPair ? "brand" : o.pair in PAIRS ? o.pair : "jakarta") as PairId;
         const P = enforceBrand(normPalette(o.palette), brandColors);
         const composition = layout.art(P.bg);
         const usePhoto = !!(o.use_photo && photoUri);
@@ -706,7 +737,7 @@ ${JSON.stringify(planned)}` }]));
       db.storage.from(BUCKET).upload(`diy/usage/${day}/${who}-${id}.txt`, new Blob(["1"]), { upsert: true }),
     ]);
 
-    return json({ id, copy: copyOut, roles, brandColors: brandColorsOut, research: research ? { industry: research.industry, brand_name: research.brand_name, goal: research.goal } : null, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
+    return json({ id, copy: copyOut, roles, brandColors: brandColorsOut, brandFonts: brandFontsOut, research: research ? { industry: research.industry, brand_name: research.brand_name, goal: research.goal } : null, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
   } catch (e) {
     console.error("diy-design", e);
     const code = e instanceof EngineError ? e.code : "other";

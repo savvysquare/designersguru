@@ -16,11 +16,12 @@ export type Copy = {
   contacts?: Contact[]; date?: string; time?: string; venue?: string; name?: string; role?: string; number?: string; tag?: string; badge?: string;
 };
 export type Palette = { bg: string; surface: string; ink: string; accent: string; accent2?: string };
-export type PairId = keyof typeof PAIRS;
+export type PairId = string;
 export type Ctx = { W: number; H: number; P: Palette; pair: PairId; copy: Copy; art?: string | null; logo?: string | null; logoAspect?: number; photo?: string | null };
 
 // ---------- font pairs (display + text), all embedded at render time ----------
-export const PAIRS = {
+export type PairDef = { d: { f: string; w: number }; b: { f: string; w: number; bw: number }; upper: boolean; track: number; lh: number; note: string };
+export const PAIRS: Record<string, PairDef> = {
   jakarta: { d: { f: "Plus Jakarta Sans", w: 800 }, b: { f: "Plus Jakarta Sans", w: 400, bw: 600 }, upper: false, track: -0.035, lh: 1.02, note: "modern, friendly, fintech/app/business" },
   inter: { d: { f: "Inter", w: 800 }, b: { f: "Inter", w: 400, bw: 600 }, upper: false, track: -0.04, lh: 1.0, note: "clean, neutral, tech/corporate/editorial info" },
   poppins: { d: { f: "Poppins", w: 800 }, b: { f: "Poppins", w: 400, bw: 600 }, upper: false, track: -0.03, lh: 1.05, note: "round, warm, youthful, food/lifestyle" },
@@ -30,7 +31,7 @@ export const PAIRS = {
   dmserif: { d: { f: "DM Serif Display", w: 400 }, b: { f: "Montserrat", w: 400, bw: 600 }, upper: false, track: -0.01, lh: 1.04, note: "elegant serif, weddings, invitations, premium" },
   fraunces: { d: { f: "Fraunces", w: 700 }, b: { f: "Plus Jakarta Sans", w: 400, bw: 600 }, upper: false, track: -0.025, lh: 1.04, note: "warm crafted serif, food, culture, wellness" },
   grotesk: { d: { f: "Space Grotesk", w: 700 }, b: { f: "Inter", w: 400, bw: 600 }, upper: false, track: -0.035, lh: 1.02, note: "techy grotesk, startups, education" },
-} as const;
+};
 
 // ---------- measurement (injected; falls back to an average-width estimate) ----------
 type Measurer = (text: string, family: string, weight: number, size: number) => number;
@@ -648,4 +649,11 @@ export function enforceBrand(P: Palette, brand: string[]): Palette {
   if (!onBrand(out.surface)) out.surface = isDark(out.bg) ? mix(out.bg, "#ffffff", 0.08) : "#ffffff";
   if (!neutral(out.ink) && !B.some((b) => dist(b, out.ink) < 48)) out.ink = isDark(out.bg) ? "#ffffff" : "#111111";
   return out;
+}
+
+/** Registers the client's own brand fonts as the "brand" type pair (used by every option when known). */
+export function setBrandPair(display: { f: string; w: number }, body: { f: string; w: number; bw: number }) {
+  const condensed = /condensed|anton|bebas|oswald|league gothic|compressed/i.test(display.f);
+  const serif = /serif|playfair|garamond|lora|merriweather|fraunces|didot|bodoni/i.test(display.f) && !/sans/i.test(display.f);
+  PAIRS.brand = { d: display, b: body, upper: condensed, track: condensed ? 0 : serif ? -0.02 : -0.03, lh: condensed ? 0.95 : 1.04, note: "the client's own brand fonts" };
 }

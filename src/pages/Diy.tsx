@@ -99,7 +99,7 @@ export default function Diy() {
       const body = {
         category: variationOf ? result?.kind || kind : kind,
         text, files: files.map(({ url, name, type, colors }) => ({ url, name, type, colors })),
-        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec, art: variationOf.art }, copy: result?.copy, roles: result?.roles, brandColors: result?.brandColors } : {}),
+        ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec, art: variationOf.art }, copy: result?.copy, roles: result?.roles, brandColors: result?.brandColors, brandFonts: result?.brandFonts } : {}),
       };
       const { data, error } = await supabase.functions.invoke("diy-design", { body });
       if (error) { const parsed = await error.context?.json?.().catch(() => null); throw new Error(parsed?.error || "Something went wrong."); }
@@ -232,6 +232,9 @@ export default function Diy() {
               {result.research?.industry && (
                 <p className="mt-3 max-w-3xl text-sm text-muted-foreground">Designed for <span className="font-semibold text-foreground">{result.research.brand_name || "your brand"}</span> · {result.research.industry}{result.research.goal ? <> — goal: {result.research.goal}</> : null}</p>
               )}
+              {(result.brandColors?.length || result.brandFonts?.length) ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Kept on-brand:{(result.brandColors || []).slice(0, 5).map((c) => <span key={c} className="h-4 w-4 rounded-full border border-border" style={{ background: c }} title={c} />)}{result.brandFonts?.length ? <span className="font-semibold text-foreground">{result.brandFonts.join(" + ")}</span> : null}</div>
+              ) : null}
               {result.copy?.headline && (
                 <p className="mt-3 max-w-3xl text-sm text-muted-foreground">We wrote it as: <span className="font-semibold text-foreground">"{result.copy.headline.replace(/\*/g, "")}"</span>{result.copy.subline ? <> — {result.copy.subline.replace(/\*/g, "")}</> : null}</p>
               )}
