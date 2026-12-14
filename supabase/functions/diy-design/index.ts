@@ -8,7 +8,11 @@ import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { initWasm, Resvg } from "https://esm.sh/@resvg/resvg-wasm@2.6.2";
-import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
+import { DIY_FONTS, DIY_FORMATS, DIY_STYLES as ALL_STYLES } from "../_shared/diy-styles.ts";
+// Only sleek, classy, modern directions are ever offered (loud/novelty looks are retired).
+const LOUD = new Set(["neo-brutal", "tactile-collage", "gummy-3d", "dark-neon", "riso", "doodle", "brutalist", "retro", "dithered"]);
+const DIY_STYLES = ALL_STYLES.filter((x) => !LOUD.has(x.id));
+import { WANT } from "../_shared/diy-layouts.ts";
 import { BOOK_PRINCIPLES, libraryCatalog, playbookCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
 import { catalog, enforceBrand, renderLayout, setBrandPair, type Treatment, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
@@ -143,6 +147,32 @@ async function fetchImage(url: string, max = 6_000_000) {
   return bytes.length > max ? null : `data:${type};base64,${b64(bytes.buffer)}`;
 }
 const LOCAL_TAG = /afric|nigeria|black|ghana|kenya|afro|lagos|yoruba|igbo|hausa/i;
+type Cand = { preview: string; full: string; tags?: string };
+/** Several real stock candidates (preview + full URL) so a photo editor can cast the best one. */
+async function stockCandidates(query: string, w: number, h: number, offset: number, k = 4): Promise<Cand[]> {
+  if (!query) return [];
+  if (/\b(person|people|man|men|woman|women|worker|workers|student|students|team|customer|customers|seeker|professional|artisan|technician|plumber|tailor|mechanic|driver|trader|family|friends|girl|boy|lady|guy|staff|employee|portrait|smiling)\b/i.test(query) && !LOCAL_TAG.test(query)) query = `african ${query}`;
+  const portrait = h > w * 1.15, landscape = w > h * 1.15, minW = Math.min(1200, w * 0.9);
+  const pixabay = Deno.env.get("PIXABAY_API_KEY"), pexels = Deno.env.get("PEXELS_API_KEY");
+  const out: Cand[] = [];
+  try {
+    if (pexels) {
+      const r = await timed(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&orientation=${portrait ? "portrait" : landscape ? "landscape" : "square"}&per_page=12`, { headers: { Authorization: pexels } }, 10_000);
+      if (r.ok) for (const ph of (await r.json())?.photos || []) out.push({ preview: ph.src.medium, full: portrait ? ph.src.portrait : landscape ? ph.src.landscape : ph.src.large2x || ph.src.large, tags: ph.alt });
+    }
+    if (!out.length && pixabay) {
+      const r = await timed(`https://pixabay.com/api/?key=${pixabay}&q=${encodeURIComponent(query)}&image_type=photo&orientation=${portrait ? "vertical" : landscape ? "horizontal" : "all"}&safesearch=true&per_page=20&min_width=${Math.round(minW)}`, {}, 10_000);
+      if (r.ok) { const all = (await r.json())?.hits || []; const local = LOCAL_TAG.test(query) ? all.filter((x: { tags?: string }) => LOCAL_TAG.test(x.tags || "")) : []; for (const x of [...local, ...all.filter((y: unknown) => !local.includes(y))]) out.push({ preview: x.webformatURL, full: x.largeImageURL || x.webformatURL, tags: x.tags }); }
+    }
+    if (!out.length) {
+      const r = await timed(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&license=cc0,pdm&category=photograph&aspect_ratio=${portrait ? "tall" : landscape ? "wide" : "square"}&page_size=12&mature=false`, { headers: { "User-Agent": "GuruDesignersDIY/1.0" } }, 10_000);
+      if (r.ok) for (const x of ((await r.json())?.results || []).filter((x: { width?: number }) => !x.width || x.width >= minW)) out.push({ preview: x.thumbnail || x.url, full: x.url, tags: (x.tags || []).map((t: { name: string }) => t.name).join(",") });
+    }
+  } catch (e) { lastArtError = String(e); }
+  // Different options get different casting pools.
+  const rot = out.length ? offset % out.length : 0;
+  return [...out.slice(rot), ...out.slice(0, rot)].slice(0, k);
+}
 async function stockPhoto(query: string, w: number, h: number, pick: number): Promise<string | null> {
   if (!query) return null;
   // People must look like the client's real audience (Nigerian) — localise people searches and prefer local results.
@@ -202,10 +232,17 @@ async function freePaint(prompt: string, w: number, h: number, seed: number): Pr
 }
 
 /** Picture for a design: client's photo → real stock photo → Cloudflare FLUX → Pollinations. */
-async function picture(o: { art?: string | null; photo_query?: string }, composition: string, w: number, h: number, i: number, brandStyle = "") {
-  const full = `${o.art}. ${composition}${brandStyle ? ` Brand imagery style: ${brandStyle}.` : ""} High-end advertising image, crisp detail, natural skin tones, professional lighting.`;
-  const stock = o.photo_query ? await stockPhoto(o.photo_query, w, h, i) : null;
-  if (stock) return { uri: stock, source: "stock" };
+async function picture(o: { art?: string | null; photo_query?: string }, composition: string, w: number, h: number, i: number, brandStyle = "", cast?: { brain: Brain; brief: string }): Promise<{ uri: string | null; source: string; alts?: string[] }> {
+  const full = `${o.art}. ${composition}${brandStyle ? ` Brand imagery style: ${brandStyle}.` : ""} High-end advertising photograph, shot on a full-frame camera with an 85mm lens, soft directional key light, natural skin tones with real texture, crisp detail, clean uncluttered background, premium and understated.`;
+  if (o.photo_query) {
+    // Casting: compare several real photos and keep the best; the rest stay as back-ups for the retoucher.
+    const cands = await stockCandidates(o.photo_query, w, h, i * 4);
+    if (cands.length) {
+      const best = cast ? await castPicture(cast.brain, cands, cast.brief, composition) : 0;
+      const order = [cands[best], ...cands.filter((_, k) => k !== best)].filter(Boolean);
+      for (let k = 0; k < order.length; k++) { const u = await fetchImage(order[k].full).catch(() => null); if (u) return { uri: u, source: "stock", alts: order.slice(k + 1).map((c) => c.full) }; }
+    }
+  }
   if (o.art) {
     const cf = await paint(full, w, h);
     if (cf) return { uri: cf, source: "flux" };
@@ -217,13 +254,28 @@ async function picture(o: { art?: string | null; photo_query?: string }, composi
 }
 
 /** Retoucher's check: finds the subject's focal point for smart cropping and rejects pictures with text, watermarks or deformities. */
-async function inspectPicture(b: Brain, uri: string, composition: string): Promise<{ ok: boolean; focus?: { x: number; y: number }; issue?: string }> {
+type Inspect = { ok: boolean; focus?: { x: number; y: number }; issue?: string; hasText?: boolean; facing?: "left" | "right" | "camera"; quality?: number };
+async function inspectPicture(b: Brain, uri: string, composition: string): Promise<Inspect> {
   try {
     const [meta, data] = uri.split(",");
     const mime = /data:(.*?);/.exec(meta)?.[1] || "image/jpeg";
-    const out = parseJson<{ ok: boolean; focus_x: number; focus_y: number; issue?: string }>(await think(b, "plan", "You are a photo retoucher checking a picture before it goes into a poster. Reply JSON only: {\"ok\":true|false,\"focus_x\":0-1,\"focus_y\":0-1,\"issue\":\"\"}. focus = centre of the main subject's face or key point (fractions of width/height). ok=false if the picture contains visible text/letters/watermarks/logos, deformed faces or hands, is blurry, or clearly does not fit the required composition.", [{ text: `Required composition: ${composition}` }, { media: { mime, data } }]));
-    return { ok: out.ok !== false, focus: { x: Number(out.focus_x) || 0.5, y: Number(out.focus_y) || 0.4 }, issue: out.issue };
-  } catch { return { ok: true }; }
+    const out = parseJson<{ ok: boolean; focus_x: number; focus_y: number; issue?: string; has_text?: boolean; facing?: string; quality?: number }>(await think(b, "plan", `You are a senior photo retoucher at an award-winning studio checking a picture before it goes into a premium poster. Reply JSON only: {"ok":true|false,"quality":1-10,"focus_x":0-1,"focus_y":0-1,"has_text":true|false,"facing":"left|right|camera","issue":""}.
+focus = centre of the main subject's eyes/face (or the product's key point), as fractions of width/height. has_text = any letters, numbers, logos or signage visible anywhere. facing = which way the subject looks/turns. quality = how premium it looks (sharpness, lighting, skin tones, natural expression, clean background, authentic not cheesy stock).
+ok=false if: watermarks or stamped text, deformed faces/hands/limbs, blurry or low resolution, harsh noise, awkward expression, the subject is cut at the eyes/joints badly, cheesy stock cliché, or it clearly does not fit the required composition.`, [{ text: `Required composition: ${composition}` }, { media: { mime, data } }]));
+    return { ok: out.ok !== false && (Number(out.quality) || 7) >= 6, quality: Number(out.quality) || 7, focus: { x: Number(out.focus_x) || 0.5, y: Number(out.focus_y) || 0.4 }, issue: out.issue, hasText: out.has_text !== false, facing: (["left", "right", "camera"].includes(String(out.facing)) ? out.facing : "camera") as Inspect["facing"] };
+  } catch { return { ok: true, hasText: true }; }
+}
+/** Photo editor's casting: look at several candidates side by side and pick the most premium, on-brief, on-brand one. */
+async function castPicture(b: Brain, cands: Cand[], brief: string, composition: string): Promise<number> {
+  if (cands.length < 2) return 0;
+  try {
+    const parts: Part[] = [{ text: `Brief: ${brief}\nRequired composition: ${composition}\nCandidates follow, numbered from 0.` }];
+    const imgs = await Promise.all(cands.map((c) => fetchImage(c.preview, 1_500_000).catch(() => null)));
+    imgs.forEach((u, i) => { if (u) { parts.push({ text: `Candidate ${i}:` }); parts.push({ media: { mime: /data:(.*?);/.exec(u)?.[1] || "image/jpeg", data: u.split(",")[1] } }); } });
+    const out = parseJson<{ best: number }>(await think(b, "plan", `You are the photo editor of an award-winning studio casting the hero picture for a premium, sleek ad. Pick the ONE candidate that is most authentic and premium (real local people who look like the audience, natural expressions, beautiful light, sharp, uncluttered background, room for text as the composition needs), best tells the brief, and best fits the brand. Reject watermarks, visible text, cheesy stock poses, odd crops. Reply JSON only: {"best":n}`, parts));
+    const n = Number(out.best);
+    return Number.isInteger(n) && n >= 0 && n < cands.length && imgs[n] ? n : imgs.findIndex(Boolean);
+  } catch { return 0; }
 }
 // ---------- Quality gate: render each finished design and have the creative director score it like a client would ----------
 let resvgReady: Promise<void> | null = null;
@@ -364,7 +416,8 @@ PROCESS
    • Option 1 — Clear & confident (minimal/functional): the safest, most on-brief design. Strongest clarity.
    • Option 2 — Bold & expressive: loud type, big colour, energy. If the client uploaded their own past designs, this option continues THAT exact style most closely; say what you kept in "why".
    • Option 3 — Elegant & premium: restraint, space, refined type.
-   • Option 4 — Playful & inventive: a surprising idea or metaphor, still easy to read.
+   • Option 4 — Inventive & refined: one clever, surprising idea or metaphor, executed with restraint.
+   EVERY option must be sleek, classy and modern — the kind of work that wins D&AD/One Show: generous space, a strict grid, precise tight typography, a restrained palette, one strong image, flawless alignment. Never loud, cluttered, cheesy, clip-art, sticker-heavy, neon, collage, cartoonish or "template" looking. "Bold" means confident scale and contrast, not noise.
    Each option uses a different layout, palette and type pair wherever the format allows.
 
 BRAND DIRECTION IS SACRED: from everything supplied, write "brand_direction": one or two sentences capturing the brand's colours, type feel (e.g. rounded friendly sans, elegant serif, condensed bold), imagery style, tone of voice and formality. Every option follows it. Pick the type pair closest to the brand's own fonts and use it in all options unless the brand clearly uses two styles. Write copy in the brand's tone (formal, playful, faith-based, street, luxury …) and in the language/mix the client uses.
@@ -382,14 +435,14 @@ PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignm
 - Start with too much space; never fill every corner. Restrained palette: 1–3 hues + neutrals, 60/30/10.
 - Contrast: all text must pass WCAG AA (4.5:1; large text 3:1).
 - Copy: fix spelling and grammar; keep names, prices, dates, phone numbers, handles and addresses EXACTLY as given; never invent contact details, prices, dates or names. Headline max 7 words (quotes max 22), written to make the audience feel something or want something — specific, not generic. All text on the design under ~30 words. Mark 1–2 accent words with *asterisks*.
-- Art style: choose per option between premium product/advertising PHOTOGRAPHY (default), two-tone FLAT EDITORIAL ILLUSTRATION drawn only in the palette colours, BOLD GRAPHIC ILLUSTRATION with speed lines, or a cute PIXAR-STYLE 3D CHARACTER (Black African) acting out the message — say which in the art prompt. Never use famous film/cartoon characters, celebrities or other brands' logos.
+- Art style: premium advertising PHOTOGRAPHY of real local people/products (default, strongly preferred), a refined minimal 3D object render, or a restrained two-tone EDITORIAL ILLUSTRATION drawn only in the palette colours — say which in the art prompt. No cartoons, mascots-on-the-fly, speed lines or clip-art. Never use famous film/cartoon characters, celebrities or other brands' logos.
 - Never generic AI look: no purple-pink gradients, no stock clichés (handshakes, lightbulbs) unless the brief truly calls for them, no filler words like "Elevate", "Unlock", "Seamless".
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
 - Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), brand (the client's OWN past designs, brand guide or packaging — follow their style closely), reference (someone else's design the client likes — borrow mood, never brand) or ignore.
 - IMAGERY IS ESSENTIAL: at least 3 of 4 options use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). "art" describes the SUBJECT ONLY — who/what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style — telling the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never text, letters, logos or brand names in art. Also give "photo_query": 3–6 plain English words to find a REAL stock photo (e.g. "nigerian friends laughing phone"). If the client uploaded a photo of a person or product, set "use_photo": true on at least 3 options (it is automatically cut out) — a real client photo always beats stock.
 - EVERY ELEMENT FOLLOWS BRAND + INDUSTRY: pictures (subject, people, wardrobe, setting, props, lighting, photo vs illustration vs 3D), icons/stickers/shapes, palette, type and copy tone must all match the research brand profile (imagery_style, dos/donts) and the industry_playbook. E.g. a church gets reverent warm imagery, never party neon; a logistics brand shows its real trucks/riders/boxes in brand colours; a salon shows styled hair, not generic office people; food shows the actual dish type. Wardrobe and props carry the brand colours. photo_query must name the industry subject specifically (e.g. "nigerian bride braids salon", "dispatch rider lagos parcel").
 - PLAN EACH DESIGN before filling it: write composition_plan (focal point, eye path, subject placement vs text, the single standout). Then choose the picture EDIT treatment: full (natural photo), graded (colour-graded toward the palette — default for photos so they feel part of the brand), duotone (photo turned into two brand colours — bold/editorial/awareness), mono (black & white for premium/serious), framed (photo inside a rounded frame with shadow — for busy photos or webinars). Client photos that are cut-outs (transparent background) are placed whole with a floor shadow.
-- Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
+- Add a short "badge" (max 2 words) ONLY for a real offer or price (e.g. "20% OFF", "₦5,000") — most classy designs have none.
 
 Reply with JSON only, exactly this shape (omit empty copy fields):
 {"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","concept":"a 1–3 word name for the aesthetic idea (e.g. 'Quiet Velocity')","why":"one sentence naming the library family it evolves and the book principle that guided it (e.g. 'Evolves our object-metaphor ads; Refactoring UI hierarchy through weight')","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"composition_plan":"focal point, eye path (where the eye lands 1st, 2nd, 3rd), where the subject sits vs the text, and the one standout element","treatment":"full|graded|duotone|mono|framed","art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
@@ -814,25 +867,43 @@ ${JSON.stringify(planned)}` }]));
         const composition = layout.art(P.bg);
         const usePhoto = !!(o.use_photo && photoUri);
         const [pic] = await Promise.all([
-          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(attempt ? { ...o, photo_query: attempt % 2 ? undefined : o.photo_query } : o, composition, format.w, format.h, i + attempt * 3, [(research?.brand as { imagery_style?: string } | undefined)?.imagery_style, research?.industry ? `industry: ${research.industry}` : ""].filter(Boolean).join("; ")) : Promise.resolve({ uri: null, source: "none" }),
+          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(attempt ? { ...o, photo_query: attempt % 2 ? undefined : o.photo_query } : o, composition, format.w, format.h, i + attempt * 3, [(research?.brand as { imagery_style?: string } | undefined)?.imagery_style, research?.industry ? `industry: ${research.industry}` : ""].filter(Boolean).join("; "), Date.now() - t0 < 70_000 ? { brain, brief: `${brief}. ${o.art || o.photo_query || ""}` } : undefined) : Promise.resolve({ uri: null, source: "none" }),
           ensureFonts(pair, layout.id),
         ]);
         let artUri = pic.uri;
         // Retouch pass: check the picture and find its focal point; repaint once if it has text/watermarks/defects.
         let focus: { x: number; y: number } | undefined;
+        let mirror = false;
+        const want = WANT[layout.id];
+        // Mirror only when the picture has no text/logos: subject on the wrong side, or looking out of the frame.
+        const decideMirror = (chk: Inspect) => {
+          if (!want || chk.hasText !== false || !chk.focus) return false;
+          const wrongSide = (want.x >= 0.6 && chk.focus.x < 0.42) || (want.x <= 0.4 && chk.focus.x > 0.58);
+          const looksAway = (want.x >= 0.6 && chk.facing === "right") || (want.x <= 0.4 && chk.facing === "left");
+          return wrongSide || (looksAway && Math.abs(chk.focus.x - 0.5) < 0.2);
+        };
         if (artUri && pic.source !== "client" && Date.now() - t0 < 85_000) {
           let chk = await inspectPicture(brain, artUri, composition || "");
+          // Retoucher rejects it → try the next cast photo before repainting.
+          for (const alt of (pic as { alts?: string[] }).alts || []) {
+            if (chk.ok || Date.now() - t0 > 90_000) break;
+            const u = await fetchImage(alt).catch(() => null);
+            if (u) { const c2 = await inspectPicture(brain, u, composition || ""); if (c2.ok || (c2.quality || 0) > (chk.quality || 0)) { artUri = u; chk = c2; } }
+          }
           if (!chk.ok && o.art) {
             const again = await freePaint(`${o.art}. ${composition} High-end advertising photography, crisp detail, natural skin tones.`, format.w, format.h, Math.floor(Math.random() * 1e6));
             if (again) { artUri = again; chk = await inspectPicture(brain, again, composition || ""); }
           }
           focus = chk.focus;
+          mirror = decideMirror(chk);
         } else if (artUri && pic.source === "client" && !photoCutout) {
-          focus = (await inspectPicture(brain, artUri, "any")).focus;
+          const chk = await inspectPicture(brain, artUri, "any");
+          focus = chk.focus;
+          mirror = decideMirror(chk);
         }
         const treatment: Treatment = (["full", "graded", "duotone", "mono", "framed"] as Treatment[]).includes(o.treatment as Treatment) ? o.treatment as Treatment : "graded";
         const svg0 = renderLayout(layout, { W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null,
-          treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null, qr });
+          treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null, qr, mirror });
         return { o, i, svg: await finalise(svg0, {}), layoutId: layout.id, pair, P, source: pic.source };
       };
       const qc = async (bt: Built) => { const png = Date.now() - t0 < 105_000 ? await rasterize(bt.svg) : null; bt.score = png ? await scoreDesign(brain, png, brief) : { score: 7, issues: "", fix: "none" }; return bt; };

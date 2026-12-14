@@ -22,7 +22,11 @@ export type Ctx = { W: number; H: number; P: Palette; pair: PairId; copy: Copy; 
   /** Photo editing before compositing */
   treatment?: Treatment; focus?: { x: number; y: number }; artAspect?: number; cutout?: string | null;
   /** Scannable QR for the brand's web address: module count + path in module units */
-  qr?: { n: number; d: string } | null };
+  qr?: { n: number; d: string } | null;
+  /** Mirror the picture (set when the subject faces/stands on the wrong side and the picture has no text) */
+  mirror?: boolean;
+  /** Where the layout wants the subject's focal point inside the picture box (set from the layout) */
+  want?: { x: number; y: number } };
 
 // ---------- font pairs (display + text), all embedded at render time ----------
 export type PairDef = { d: { f: string; w: number }; b: { f: string; w: number; bw: number }; upper: boolean; track: number; lh: number; note: string };
@@ -211,15 +215,24 @@ const art = (href: string | null | undefined, x: number, y: number, w: number, h
     // Transparent cut-out: keep whole subject, anchor to the bottom, add a grounded shadow.
     return `<g${clip ? ` clip-path="url(#${clip})"` : ""}><image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMax meet" filter="url(#cutshadow)"/></g>`;
   }
-  const a = (href === c?.art && c?.artAspect) || 0;
+  const main = href === c?.art || href === c?.photo;
+  const a = (main && c?.artAspect) || 0;
+  const fin = main && c?.treatment !== "mono" ? ` filter="url(#tr-${c?.treatment && c.treatment !== "full" && c.treatment !== "framed" ? c.treatment : "finish"})"` : filter;
   let img: string;
-  if (a && c?.focus) {
-    const fx = Math.min(1, Math.max(0, c.focus.x)), fy = Math.min(1, Math.max(0, c.focus.y));
+  if (a) {
+    // Retoucher's crop: put the subject's focal point exactly where this layout needs it (never under the words).
+    const f0 = c?.focus || { x: 0.5, y: 0.4 };
+    const fx = Math.min(1, Math.max(0, c?.mirror ? 1 - f0.x : f0.x)), fy = Math.min(1, Math.max(0, f0.y));
+    const wx = c?.want?.x ?? 0.5, wy = c?.want?.y ?? 0.45;
     let iw: number, ih: number;
-    if (a > w / h) { ih = h; iw = h * a; } else { iw = w; ih = w / a; }
-    const ix = Math.min(x, Math.max(x + w - iw, x + w / 2 - fx * iw)), iy = Math.min(y, Math.max(y + h - ih, y + h / 2 - fy * ih));
-    img = `<clipPath id="${id}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"/></clipPath><g clip-path="url(#${id})"><image href="${href}" x="${n(ix)}" y="${n(iy)}" width="${n(iw)}" height="${n(ih)}" preserveAspectRatio="none"${filter}/></g>`;
-  } else img = `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${filter}/>`;
+    // Slight over-scale (≤12%) gives the crop room to move the subject into place without empty edges.
+    const room = Math.abs(fx - wx) > 0.12 || Math.abs(fy - wy) > 0.12 ? 1.12 : 1.0;
+    if (a > w / h) { ih = h * room; iw = ih * a; } else { iw = w * room; ih = iw / a; }
+    const ix = Math.min(x, Math.max(x + w - iw, x + w * wx - fx * iw)), iy = Math.min(y, Math.max(y + h - ih, y + h * wy - fy * ih));
+    const flip = c?.mirror ? ` transform="matrix(-1 0 0 1 ${n(2 * ix + iw)} 0)"` : "";
+    img = `<clipPath id="${id}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"/></clipPath><g clip-path="url(#${id})"><g${fin}><image href="${href}" x="${n(ix)}" y="${n(iy)}" width="${n(iw)}" height="${n(ih)}" preserveAspectRatio="none"${flip}/></g>`
+      + (main ? `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="url(#vignette)"/>` : "") + `</g>`;
+  } else img = `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${main ? fin : filter}/>`;
   if (c?.treatment === "framed" && !clip) {
     const r = Math.min(w, h) * 0.04, pad = Math.min(w, h) * 0.06;
     img = `<clipPath id="${id}f"><rect x="${n(x + pad)}" y="${n(y + pad)}" width="${n(w - 2 * pad)}" height="${n(h - 2 * pad)}" rx="${n(r)}"/></clipPath><g filter="url(#soft)"><g clip-path="url(#${id}f)">${img}</g></g>`;
@@ -227,7 +240,7 @@ const art = (href: string | null | undefined, x: number, y: number, w: number, h
   return clip ? `<g clip-path="url(#${clip})">${img}</g>` : img;
 };
 /** Render a layout with picture editing applied. Always use this instead of layout.render directly. */
-export function renderLayout(layout: { render: (ctx: Ctx) => string }, ctx: Ctx) { CUR = ctx; try { return layout.render(ctx); } finally { CUR = null; } }
+export function renderLayout(layout: { id?: string; render: (ctx: Ctx) => string }, ctx: Ctx) { CUR = { ...ctx, want: ctx.want || (layout.id ? WANT[layout.id] : undefined) }; ctx = CUR; try { return layout.render(ctx); } finally { CUR = null; } }
 const grad = (id: string, c: string, dir: "lr" | "rl" | "tb" | "bt", stops: [number, number][]) => {
   const [x1, y1, x2, y2] = { lr: [0, 0, 1, 0], rl: [1, 0, 0, 0], tb: [0, 0, 0, 1], bt: [0, 1, 0, 0] }[dir];
   return `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(([o, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("")}</linearGradient>`;
@@ -236,7 +249,11 @@ const FILTERS = `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTu
 function treatmentDefs(P: Palette) {
   const dk = hex(mix(P.accent2 || P.ink, "#000000", 0.45)).map((v) => n(v / 255)), lt = hex(mix(P.bg, "#ffffff", 0.35)).map((v) => n(v / 255)), ac = hex(P.accent).map((v) => n(v / 255));
   return `<filter id="tr-duotone" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="${dk[0]} ${ac[0]} ${lt[0]}"/><feFuncG type="table" tableValues="${dk[1]} ${ac[1]} ${lt[1]}"/><feFuncB type="table" tableValues="${dk[2]} ${ac[2]} ${lt[2]}"/></feComponentTransfer></filter>`
-    + `<filter id="tr-graded" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0.88" result="s"/><feFlood flood-color="${P.accent}" flood-opacity="0.16"/><feComposite in2="s" operator="in"/><feBlend in2="s" mode="soft-light" result="t"/><feComponentTransfer in="t"><feFuncR type="linear" slope="1.06" intercept="-0.02"/><feFuncG type="linear" slope="1.06" intercept="-0.02"/><feFuncB type="linear" slope="1.06" intercept="-0.02"/></feComponentTransfer></filter>`
+    // Graded: gentle filmic S-curve, lifted blacks, a whisper of the brand hue in the shadows/midtones, crisp detail.
+    + `<filter id="tr-graded" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0.92" result="s"/><feFlood flood-color="${P.accent}" flood-opacity="0.12"/><feComposite in2="s" operator="in"/><feBlend in2="s" mode="soft-light" result="t"/><feComponentTransfer in="t" result="c"><feFuncR type="table" tableValues="0.03 0.2 0.5 0.8 0.98"/><feFuncG type="table" tableValues="0.03 0.2 0.5 0.8 0.98"/><feFuncB type="table" tableValues="0.04 0.21 0.5 0.79 0.96"/></feComponentTransfer><feConvolveMatrix in="c" order="3" kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0" preserveAlpha="true"/></filter>`
+    // Finish (natural photos): clean S-curve + light sharpening only — never a visible "filter".
+    + `<filter id="tr-finish" color-interpolation-filters="sRGB"><feComponentTransfer result="c"><feFuncR type="table" tableValues="0.02 0.21 0.5 0.79 0.98"/><feFuncG type="table" tableValues="0.02 0.21 0.5 0.79 0.98"/><feFuncB type="table" tableValues="0.02 0.21 0.5 0.79 0.98"/></feComponentTransfer><feConvolveMatrix in="c" order="3" kernelMatrix="0 -0.2 0 -0.2 1.8 -0.2 0 -0.2 0" preserveAlpha="true"/></filter>`
+    + `<radialGradient id="vignette" cx="0.5" cy="0.45" r="0.75"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></radialGradient>`
     + `<filter id="tr-mono" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.15" intercept="-0.06"/><feFuncG type="linear" slope="1.15" intercept="-0.06"/><feFuncB type="linear" slope="1.15" intercept="-0.06"/></feComponentTransfer></filter>`
     + `<filter id="cutshadow" x="-20%" y="-10%" width="140%" height="130%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity="0.28"/></filter>`;
 }
@@ -252,7 +269,13 @@ function base(ctx: Ctx, extraDefs = "") {
 const wrap = (ctx: Ctx, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${ctx.W}" height="${ctx.H}" viewBox="0 0 ${ctx.W} ${ctx.H}">${body}</svg>`;
 
 // ---------- layouts ----------
-type Layout = { id: string; name: string; formats: string[]; uses: string; art: (bg: string) => string | null; render: (ctx: Ctx) => string };
+type Layout = { id: string; name: string; formats: string[]; uses: string; art: (bg: string) => string | null; render: (ctx: Ctx) => string; want?: { x: number; y: number } };
+/** Where each layout needs the subject (focal point) to land inside its picture box — keeps faces clear of the text. */
+export const WANT: Record<string, { x: number; y: number }> = {
+  hero_left: { x: 0.72, y: 0.4 }, hero_center: { x: 0.5, y: 0.66 }, campaign: { x: 0.74, y: 0.36 }, countdown: { x: 0.5, y: 0.72 }, webinar: { x: 0.5, y: 0.42 },
+  event_card: { x: 0.5, y: 0.56 }, magazine: { x: 0.5, y: 0.36 }, quote: { x: 0.76, y: 0.38 }, minimal_concept: { x: 0.5, y: 0.72 }, arc_bottom: { x: 0.5, y: 0.36 },
+  concept_object: { x: 0.7, y: 0.6 }, concept_center: { x: 0.5, y: 0.55 }, calendar: { x: 0.5, y: 0.5 }, billboard_cutout: { x: 0.62, y: 0.36 },
+};
 const PORTRAIT = ["flyer", "social", "story", "invite"];
 
 export const LAYOUTS: Layout[] = [
