@@ -569,6 +569,7 @@ serve(async (req) => {
 - Is EVERY option fully on-brand (brand colours only + neutrals, brand type feel, brand tone of voice, brand imagery style per brand_direction)? Anything off-brand must be corrected.
 - Do palettes follow 60/30/10 with strong text contrast?
 - Does each art prompt describe a vivid, specific, on-brief subject (not generic stock), with matching wardrobe/colours?
+- Does each option have only ONE standout element (Von Restorff) and at most two font weights?
 - Does each option have a named concept and a subtle, clever idea (not just a template)? Any AI tells (purple gradients, glows, emoji labels, shouty caps, generic blobs)? Remove them.
 - Are only valid layout ids for this format used? (${layoutsForFormat(category).map((l) => l.id).join(", ")})`, [{ text: `BRIEF:
 """
