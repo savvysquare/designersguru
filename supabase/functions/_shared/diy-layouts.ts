@@ -490,6 +490,79 @@ export const LAYOUTS: Layout[] = [
     },
   },
   {
+    id: "concept_object", name: "Conceptual object — editorial ad", formats: [...PORTRAIT, "banner"],
+    uses: "kicker (2–3 corner labels separated by ' · ', e.g. 'Revise · Refine · Repeat'), headline (two-tone: accent words in *asterisks*), subline (one or two calm lines), bullets (2–4 tiny credit items for the bottom row, optional), contacts. One surreal metaphor object tells the idea.",
+    art: (bg) => `Composition: ONE surreal conceptual object shot like a premium product photograph, placed in the RIGHT half and lower-middle of the frame with a soft realistic shadow; the LEFT 45% and the top are completely empty, a seamless smooth studio backdrop in exactly ${bg} with a subtle vignette.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.075, wide = W > H * 1.2;
+      const b = base(ctx, grad("scrim", P.bg, "lr", [[0, 0.9], [0.4, 0.6], [0.58, 0]]));
+      const ink = readable(P.bg, P.ink, true), soft = readable(P.bg, mix(P.ink, P.bg, 0.3));
+      const labels = (copy.kicker || "").split(/\s*[·|•]\s*/).filter(Boolean).slice(0, 3);
+      const top = labels.map((t, i) => text(ctx, t, { x: labels.length === 1 ? m : m + (W - 2 * m) * i / Math.max(1, labels.length - 1), y: H * 0.05, w: W * 0.3, size: wide ? H * 0.026 : W * 0.02, lines: 1, role: "b", upper: true, track: 0.12, color: soft, anchor: labels.length === 1 ? "start" : i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle" }).svg).join("");
+      let y = wide ? H * 0.3 : H * 0.36;
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * (wide ? 0.42 : 0.5), size: wide ? H * 0.1 : W * 0.085, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      y += hl.h + H * 0.02;
+      const rule = `<rect x="${n(m)}" y="${n(y)}" width="${n(W * 0.16)}" height="${n(Math.max(3, W * 0.004))}" fill="${readable(P.bg, P.accent, true)}"/>`;
+      y += H * 0.03;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * (wide ? 0.38 : 0.44), size: wide ? H * 0.035 : W * 0.03, lines: 4, color: soft }) : { svg: "" };
+      const credits = (copy.bullets || []).slice(0, 4);
+      const row = credits.map((t, i) => text(ctx, t, { x: m + (W - 2 * m) * i / Math.max(1, credits.length), y: H * 0.915, w: (W - 2 * m) / credits.length - W * 0.02, size: wide ? H * 0.024 : W * 0.019, lines: 2, role: "b", color: soft }).svg).join("");
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
+        + (labels.length ? top : logo(ctx, m, H * 0.045, wide ? H * 0.07 : W * 0.055, "start", P.bg))
+        + (labels.length ? logo(ctx, m, H * 0.2, wide ? H * 0.06 : W * 0.05, "start", P.bg) : "")
+        + hl.svg + rule + sl.svg + (credits.length ? row : contactsRow(ctx, m, H * 0.94, W - 2 * m, wide ? H * 0.028 : W * 0.022, soft, readable(P.bg, P.accent, true))));
+    },
+  },
+  {
+    id: "concept_center", name: "Centred concept with service row", formats: PORTRAIT,
+    uses: "headline (centred, accent words in *asterisks*), subline, bullets (3–5 services for the icon-free divider row), cta (final line, accent words in *asterisks*), contacts (web). Agencies, logistics, multi-service brands, illustrations.",
+    art: (bg) => `Composition: ONE clever hero object or illustrated scene centred in the MIDDLE of the frame (between 30% and 75% of the height), soft grounded shadow; the top 30% and bottom 25% are empty, seamless clean backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const m = W * 0.08;
+      const b = base(ctx, grad("scrimT", P.bg, "tb", [[0, 1], [0.28, 0.9], [0.36, 0]]) + grad("scrimB", P.bg, "bt", [[0, 1], [0.22, 0.95], [0.32, 0]]));
+      const ink = readable(P.bg, P.ink, true), soft = readable(P.bg, mix(P.ink, P.bg, 0.35)), acc = readable(P.bg, P.accent, true);
+      let y = H * 0.1;
+      const lg = logo(ctx, W / 2, H * 0.035, W * 0.05, "middle", P.bg);
+      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.84, size: W * 0.085, lines: 3, role: "d", color: ink, accent: acc, anchor: "middle" });
+      y += hl.h + H * 0.006;
+      const rule = `<rect x="${n(W / 2 - W * 0.04)}" y="${n(y)}" width="${n(W * 0.08)}" height="3" fill="${acc}"/>`;
+      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y: y + H * 0.018, w: W * 0.66, size: W * 0.026, lines: 2, color: soft, anchor: "middle" }) : { svg: "" };
+      const svc = (copy.bullets || []).slice(0, 5), cw = (W - 2 * m) / Math.max(1, svc.length);
+      const row = svc.map((t, i) => text(ctx, t, { x: m + cw * (i + 0.5), y: H * 0.8, w: cw - W * 0.02, size: W * 0.02, min: W * 0.014, lines: 2, role: "bb", upper: true, track: 0.08, color: ink, anchor: "middle" }).svg + (i ? `<line x1="${n(m + cw * i)}" y1="${n(H * 0.795)}" x2="${n(m + cw * i)}" y2="${n(H * 0.84)}" stroke="${mix(P.bg, P.ink, 0.25)}" stroke-width="1.5"/>` : "")).join("");
+      const cta = copy.cta ? text(ctx, copy.cta, { x: W / 2, y: H * 0.875, w: W * 0.8, size: W * 0.026, lines: 1, role: "bb", upper: true, track: 0.14, color: ink, accent: acc, anchor: "middle" }).svg : "";
+      const web = copy.contacts?.find((c) => c.kind === "web") || copy.contacts?.[0];
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrimT)"/><rect width="${W}" height="${H}" fill="url(#scrimB)"/>` : "") + b.grain
+        + lg + hl.svg + rule + sl.svg + row + cta + (web ? text(ctx, web.text, { x: W / 2, y: H * 0.93, w: W * 0.7, size: W * 0.022, lines: 1, color: soft, anchor: "middle", track: 0.06 }).svg : ""));
+    },
+  },
+  {
+    id: "calendar", name: "Calendar-grid concept", formats: ["flyer", "social", "story"],
+    uses: "number (the highlighted day, e.g. '18'), headline (short promise across the grid), subline, kicker (month or 'Stay tuned…'), contacts (web). Deadlines, delivery, promos with dates, new month greetings.",
+    art: (bg) => `Composition: the hero (a delivery truck, open box, product or person) bursting forward out of a square opening in the CENTRE of the frame, centred, dramatic soft shadow, everything else plain textured paper in tones of ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx;
+      const b = base(ctx, `<clipPath id="cell"><rect x="${n(W * 0.27)}" y="${n(H * 0.36)}" width="${n(W * 0.46)}" height="${n(H * 0.38)}"/></clipPath>`);
+      const paper = isDark(P.bg) ? P.bg : mix(P.bg, "#ffffff", 0.5), line = mix(paper, P.ink, 0.15), numC = mix(paper, P.ink, 0.35);
+      const cols = 3, rows = 4, cw = W / cols, rh = H / rows;
+      const day = parseInt(copy.number || "18", 10) || 18;
+      let grid = "";
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const d = day - 4 + r * cols + c;
+        grid += `<rect x="${n(c * cw)}" y="${n(r * rh)}" width="${n(cw)}" height="${n(rh)}" fill="none" stroke="${line}" stroke-width="2"/>`;
+        if (!(r === 1 && c === 1) && !(r === 2 && c === 1) && !(r === 0 && c === 0)) grid += text(ctx, String(d > 0 ? d : d + 30), { x: c * cw + cw * 0.12, y: r * rh + rh * 0.1, w: cw, size: W * 0.07, lines: 1, family: "Inter", weight: 600, color: numC }).svg;
+      }
+      const band = `<rect x="0" y="${n(H * 0.36)}" width="${W}" height="${n(H * 0.38)}" fill="${P.accent}" opacity="0.92"/>`;
+      const hero = ctx.art ? `<g filter="url(#soft)">${art(ctx.art, W * 0.27, H * 0.36, W * 0.46, H * 0.38, "cell")}</g>` : text(ctx, String(day), { x: W / 2, y: H * 0.42, w: W * 0.4, size: H * 0.22, lines: 1, family: "Anton", weight: 400, color: readable(P.accent, "#ffffff", true), anchor: "middle" }).svg;
+      const ink = readable(paper, P.accent2 && !isDark(paper) ? P.accent2 : P.ink, true);
+      const hl = text(ctx, copy.headline, { x: W / 2, y: H * 0.2, w: W * 0.8, size: W * 0.065, lines: 2, role: "d", color: ink, accent: readable(paper, P.accent, true), anchor: "middle" });
+      const kk = copy.kicker ? text(ctx, copy.kicker, { x: W * 0.08, y: H * 0.84, w: W * 0.6, size: W * 0.04, lines: 1, role: "d", color: ink }).svg : "";
+      const web = copy.contacts?.find((c) => c.kind === "web") || copy.contacts?.[0];
+      return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="${paper}"/>` + b.grain.replace('opacity="0.06"', 'opacity="0.1"') + grid + band + hero
+        + logo(ctx, W * 0.06, H * 0.035, W * 0.06, "start", paper) + hl.svg + kk
+        + (web ? text(ctx, web.text, { x: W / 2, y: H * 0.92, w: W * 0.8, size: W * 0.035, lines: 1, role: "bb", color: readable(paper, P.accent, true), anchor: "middle" }).svg : ""));
+    },
+  },
+  {
     id: "biz_card", name: "Business card front", formats: ["card"],
     uses: "name, role, contacts (phone, email, web, pin), brand. Logo from upload.",
     art: () => null,

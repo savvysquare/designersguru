@@ -8,6 +8,7 @@ import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
+import { libraryCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
 import { catalog, enforceBrand, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
@@ -282,6 +283,9 @@ ${catalog(category)}
 TYPE PAIRS (display + text face):
 ${pairCatalog()}
 
+GURU DESIGNERS' DESIGN LIBRARY — your HIGHEST-PRIORITY knowledge (studied from ~200 references the studio collected). Every option must visibly evolve one of these families:
+${libraryCatalog()}
+
 HOUSE PALETTES (from our best work — use one, or adapt it to the client's brand/logo colours):
 ${paletteCatalog()}
 
@@ -304,6 +308,7 @@ PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignm
 - Start with too much space; never fill every corner. Restrained palette: 1–3 hues + neutrals, 60/30/10.
 - Contrast: all text must pass WCAG AA (4.5:1; large text 3:1).
 - Copy: fix spelling and grammar; keep names, prices, dates, phone numbers, handles and addresses EXACTLY as given; never invent contact details, prices, dates or names. Headline max 7 words (quotes max 22), written to make the audience feel something or want something — specific, not generic. All text on the design under ~30 words. Mark 1–2 accent words with *asterisks*.
+- Art style: choose per option between premium product/advertising PHOTOGRAPHY (default), two-tone FLAT EDITORIAL ILLUSTRATION drawn only in the palette colours, BOLD GRAPHIC ILLUSTRATION with speed lines, or a cute PIXAR-STYLE 3D CHARACTER (Black African) acting out the message — say which in the art prompt. Never use famous film/cartoon characters, celebrities or other brands' logos.
 - Never generic AI look: no purple-pink gradients, no stock clichés (handshakes, lightbulbs) unless the brief truly calls for them, no filler words like "Elevate", "Unlock", "Seamless".
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
 - Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), brand (the client's OWN past designs, brand guide or packaging — follow their style closely), reference (someone else's design the client likes — borrow mood, never brand) or ignore.
@@ -311,7 +316,7 @@ PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignm
 - Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
 
 Reply with JSON only, exactly this shape (omit empty copy fields):
-{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","why":"one short sentence","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
+{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","why":"one sentence naming the library family it evolves and the book principle that guided it (e.g. 'Evolves our object-metaphor ads; Refactoring UI hierarchy through weight')","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
 }
 
 function designerSystem(category: string) {
