@@ -7,6 +7,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
+import { initWasm, Resvg } from "https://esm.sh/@resvg/resvg-wasm@2.6.2";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
 import { BOOK_PRINCIPLES, libraryCatalog, playbookCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
@@ -213,7 +214,7 @@ async function rasterize(svg: string, width = 560): Promise<string | null> {
   try {
     await ensureResvg();
     const png = new Resvg(svg, { fitTo: { mode: "width", value: width }, font: { fontBuffers: [...ttfRaw.values()], loadSystemFonts: false, defaultFontFamily: "Inter" } }).render().asPng();
-    return b64(png.buffer);
+    return b64(new Uint8Array(png).buffer as ArrayBuffer);
   } catch (e) { console.error("rasterize", e); return null; }
 }
 type Score = { score: number; issues: string; fix: "none" | "picture" | "layout" | "treatment" | "copy" };
