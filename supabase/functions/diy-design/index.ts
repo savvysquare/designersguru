@@ -319,7 +319,7 @@ PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignm
 - Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
 
 Reply with JSON only, exactly this shape (omit empty copy fields):
-{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","why":"one sentence naming the library family it evolves and the book principle that guided it (e.g. 'Evolves our object-metaphor ads; Refactoring UI hierarchy through weight')","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
+{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","concept":"a 1–3 word name for the aesthetic idea (e.g. 'Quiet Velocity')","why":"one sentence naming the library family it evolves and the book principle that guided it (e.g. 'Evolves our object-metaphor ads; Refactoring UI hierarchy through weight')","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
 }
 
 function designerSystem(category: string) {
@@ -569,6 +569,7 @@ serve(async (req) => {
 - Is EVERY option fully on-brand (brand colours only + neutrals, brand type feel, brand tone of voice, brand imagery style per brand_direction)? Anything off-brand must be corrected.
 - Do palettes follow 60/30/10 with strong text contrast?
 - Does each art prompt describe a vivid, specific, on-brief subject (not generic stock), with matching wardrobe/colours?
+- Does each option have a named concept and a subtle, clever idea (not just a template)? Any AI tells (purple gradients, glows, emoji labels, shouty caps, generic blobs)? Remove them.
 - Are only valid layout ids for this format used? (${layoutsForFormat(category).map((l) => l.id).join(", ")})`, [{ text: `BRIEF:
 """
 ${text.slice(0, 3000)}

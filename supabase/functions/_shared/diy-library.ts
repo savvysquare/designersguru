@@ -43,6 +43,9 @@ export const LIBRARY: LibraryFamily[] = [
 export const BOOK_PRINCIPLES = `- The Vignelli Canon: discipline over style; a grid for every layout so every element has a reason to be where it is; very few typefaces used well; scale contrast (very big next to small) creates drama; white space is an active element; aim for timeless, not trendy; one clear idea per piece.
 - The Shape of Design (Frank Chimero): start from WHY before HOW — the design must serve the audience's need, tell a small story and leave room for the viewer to complete it; craft and delight are a gift to the viewer; work within limits to find the fitting form.
 - Combining Typefaces / Refactoring UI / Non-Designer's Design Book: two families max, hierarchy by weight and colour, contrast-repetition-alignment-proximity.
-- Accessibility playbooks: readable sizes, WCAG contrast, never rely on colour alone.`;
+- Accessibility playbooks: readable sizes, WCAG contrast, never rely on colour alone.
+- Canvas Design (Anthropic skill): every option starts from a named aesthetic idea; information lives in the design, not in paragraphs; a limited, cohesive palette; one subtle, clever conceptual thread that rewards a second look; nothing overlaps or falls off the page — proper margins and clear separation; museum/magazine quality, never amateur or cartoonish unless the brief is playful; final pass refines what exists rather than adding more.
+- unslop: remove AI tells — purple/pink gradients, random glows, emoji used as labels, shouty ALL-CAPS copy, uneven spacing, generic glossy blobs; use real subjects and imagery instead.
+- Design critique (Anthropic design plugin): every design must pass usability (one clear action), visual hierarchy, accessibility and consistency.`;
 
 export const libraryCatalog = () => LIBRARY.map((f) => `- ${f.name}: ${f.signature}. Best for ${f.bestFor}. → layouts: ${f.layouts.join(", ")}`).join("\n");
