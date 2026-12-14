@@ -20,7 +20,9 @@ export type PairId = string;
 export type Treatment = "full" | "graded" | "duotone" | "mono" | "framed";
 export type Ctx = { W: number; H: number; P: Palette; pair: PairId; copy: Copy; art?: string | null; logo?: string | null; logoAspect?: number; photo?: string | null;
   /** Photo editing before compositing */
-  treatment?: Treatment; focus?: { x: number; y: number }; artAspect?: number; cutout?: string | null };
+  treatment?: Treatment; focus?: { x: number; y: number }; artAspect?: number; cutout?: string | null;
+  /** Scannable QR for the brand's web address: module count + path in module units */
+  qr?: { n: number; d: string } | null };
 
 // ---------- font pairs (display + text), all embedded at render time ----------
 export type PairDef = { d: { f: string; w: number }; b: { f: string; w: number; bw: number }; upper: boolean; track: number; lh: number; note: string };
@@ -49,6 +51,8 @@ export const mix = (a: string, b: string, t: number) => { const x = hex(a), y = 
 const lum = (h: string) => { const c = hex(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 /** Preferred colour if readable on bg, else white or near-black — whichever reads best. */
+/** Brand colour for HUGE display type (≥ ~70px): keeps the exact brand hue when it is legible at that size (≥1.9:1, as the brand's own work does), otherwise deepens it just enough. */
+export const brandDisplay = (bg: string, c: string) => { if (contrast(bg, c) >= 1.9) return c; const to = isDark(bg) ? "#ffffff" : "#000000"; for (let t = 0.1; t <= 0.6; t += 0.1) { const x = mix(c, to, t); if (contrast(bg, x) >= 1.9) return x; } return readable(bg, c, true); };
 export const readable = (bg: string, pref: string, large = false) => contrast(bg, pref) >= (large ? 3 : 4.5) ? pref : contrast(bg, "#ffffff") >= contrast(bg, "#111111") ? "#ffffff" : "#111111";
 const isDark = (c: string) => lum(c) < 0.3;
 const validHex = (c: unknown, fb: string) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : fb);
@@ -160,10 +164,11 @@ function contactsRow(ctx: Ctx, x: number, y: number, w: number, size: number, co
 /** Round sticker badge (offers, prices, "NEW") — slightly rotated, double ring, like premium Nigerian ad work. */
 function sticker(ctx: Ctx, cx: number, cy: number, r: number) {
   const t = (ctx.copy.badge || "").trim();
-  if (!t) return "";
+  if (!t || t.length > 16 || t.split(/\s+/).length > 3) return "";
   const { P } = ctx, bg = P.accent, fg = readable(bg, "#ffffff", true);
-  const body = text(ctx, t, { x: 0, y: -r * 0.42, w: r * 1.45, size: r * 0.42, min: r * 0.18, lines: 2, role: "d", color: fg, anchor: "middle", lh: 0.95 });
-  return `<g transform="translate(${n(cx)} ${n(cy)}) rotate(-10)" filter="url(#soft)"><circle r="${n(r)}" fill="${bg}"/><circle r="${n(r * 0.86)}" fill="none" stroke="${fg}" stroke-width="${n(r * 0.025)}" stroke-dasharray="${n(r * 0.06)} ${n(r * 0.05)}" opacity="0.7"/><g transform="translate(0 ${n(-(body.h || 0) / 2 + r * 0.42)})">${body.svg}</g></g>`;
+  // Flat, upright and legible: bold text at a readable size, a thin solid inner ring well clear of the words.
+  const body = text(ctx, t, { x: 0, y: 0, w: r * 1.3, size: r * 0.36, min: r * 0.26, lines: 2, role: "bb", upper: true, track: 0.02, color: fg, anchor: "middle", lh: 1.0 });
+  return `<g transform="translate(${n(cx)} ${n(cy)}) rotate(-6)" filter="url(#soft)"><circle r="${n(r)}" fill="${bg}"/><circle r="${n(r * 0.9)}" fill="none" stroke="${fg}" stroke-width="${n(Math.max(1.5, r * 0.018))}" opacity="0.5"/><g transform="translate(0 ${n(-(body.h || 0) / 2)})">${body.svg}</g></g>`;
 }
 /** Seeded generative art (after Anthropic's algorithmic-art skill): free, unique-per-design pattern in the palette, never random clutter. */
 function rng(seed: number) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
@@ -260,7 +265,7 @@ export const LAYOUTS: Layout[] = [
       const b = base(ctx, grad("scrim", P.bg, "lr", [[0, 1], [0.42, 0.95], [0.62, 0]]));
       const ink = readable(P.bg, P.ink, true), sub = readable(P.bg, mix(P.ink, P.bg, 0.25));
       let y = wide ? H * 0.2 : H * 0.2;
-      const hl = text(ctx, copy.headline, { x: m, y, w: W * (wide ? 0.5 : 0.56), size: wide ? H * 0.13 : W * 0.105, lines: 4, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * (wide ? 0.5 : 0.56), size: wide ? H * 0.13 : W * 0.105, lines: 4, role: "d", color: ink, accent: brandDisplay(P.bg, P.accent) });
       y += hl.h + H * 0.025;
       const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * (wide ? 0.42 : 0.46), size: wide ? H * 0.04 : W * 0.034, lines: 4, color: sub }) : { svg: "", h: 0 };
       y += sl.h + H * 0.035;
@@ -282,7 +287,7 @@ export const LAYOUTS: Layout[] = [
       let y = H * 0.12;
       const k = copy.kicker ? text(ctx, copy.kicker, { x: W / 2, y, w: W * 0.8, size: W * 0.024, lines: 1, role: "bb", upper: true, track: 0.25, color: readable(P.bg, P.accent), anchor: "middle" }) : { svg: "", h: 0 };
       y += k.h + (k.h ? H * 0.012 : 0);
-      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.82, size: W * 0.1, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true), anchor: "middle" });
+      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.82, size: W * 0.1, lines: 3, role: "d", color: ink, accent: brandDisplay(P.bg, P.accent), anchor: "middle" });
       y += hl.h + H * 0.015;
       const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y, w: W * 0.7, size: W * 0.032, lines: 3, color: readable(P.bg, mix(P.ink, P.bg, 0.2)), anchor: "middle" }) : { svg: "", h: 0 };
       const barC = P.accent2 && isDark(P.accent2) ? P.accent2 : "#141414", barFg = readable(barC, "#ffffff");
@@ -352,7 +357,7 @@ export const LAYOUTS: Layout[] = [
       const b = base(ctx, `<clipPath id="ph"><circle cx="${n(W * 0.74)}" cy="${n(H * 0.585)}" r="${n(W * 0.2)}"/></clipPath><pattern id="grid" width="${n(W / 12)}" height="${n(W / 12)}" patternUnits="userSpaceOnUse"><path d="M ${n(W / 12)} 0 L 0 0 0 ${n(W / 12)}" fill="none" stroke="${mix(P.bg, P.ink, 0.08)}" stroke-width="1.5"/></pattern>`);
       const ink = readable(P.bg, P.ink, true);
       let y = H * 0.14;
-      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.84, size: W * 0.09, lines: 2, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.84, size: W * 0.09, lines: 2, role: "d", color: ink, accent: brandDisplay(P.bg, P.accent) });
       y += hl.h + H * 0.005;
       const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.8, size: W * 0.028, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.25)) }) : { svg: "", h: 0 };
       y = Math.max(y + sl.h + H * 0.02, H * 0.38);
@@ -388,7 +393,7 @@ export const LAYOUTS: Layout[] = [
       let y = H * 0.11;
       const k = copy.kicker ? text(ctx, copy.kicker, { x: W / 2, y, w: W * 0.8, size: W * 0.024, lines: 1, role: "bb", upper: true, track: 0.3, color: readable(P.bg, P.accent), anchor: "middle" }) : { svg: "", h: 0 };
       y += k.h + H * 0.012;
-      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.86, size: W * 0.11, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true), anchor: "middle" });
+      const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.86, size: W * 0.11, lines: 3, role: "d", color: ink, accent: brandDisplay(P.bg, P.accent), anchor: "middle" });
       y += hl.h + H * 0.01;
       const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y, w: W * 0.72, size: W * 0.03, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.2)), anchor: "middle" }) : { svg: "" };
       const cy = H * 0.74, ch = H * 0.15, cw = W - 2 * m, col = cw / 3;
@@ -415,7 +420,7 @@ export const LAYOUTS: Layout[] = [
       let y = H * 0.12;
       const k = copy.kicker ? `<line x1="${n(m)}" y1="${n(y + W * 0.012)}" x2="${n(m + W * 0.05)}" y2="${n(y + W * 0.012)}" stroke="${P.accent}" stroke-width="5"/>` + text(ctx, copy.kicker, { x: m + W * 0.07, y, w: W * 0.7, size: W * 0.022, lines: 1, role: "bb", upper: true, track: 0.3, color: ink }).svg : "";
       y += W * 0.06;
-      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.83, size: W * 0.1, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * 0.83, size: W * 0.1, lines: 3, role: "d", color: ink, accent: brandDisplay(P.bg, P.accent) });
       y += hl.h + H * 0.01;
       const sl = copy.subline ? text(ctx, copy.subline, { x: m, y, w: W * 0.7, size: W * 0.03, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.35)) }) : { svg: "", h: 0 };
       y += sl.h + H * 0.03;
@@ -499,7 +504,7 @@ export const LAYOUTS: Layout[] = [
         + text(ctx, "“", { x: m + bw * 0.1, y: by - bh * 0.05, w: bw * 0.3, size: bh * 1.1, lines: 1, family: "Playfair Display", weight: 900, color: P.accent }).svg
         + text(ctx, copy.kicker || "Quote of the day", { x: m + bw * 0.4, y: by + bh * 0.2, w: bw * 0.55, size: bh * 0.22, lines: 3, role: "d", upper: true, color: "#ffffff", lh: 1.0 }).svg;
       let y = by + bh + H * 0.04;
-      const q = text(ctx, copy.headline, { x: m, y, w: W * 0.5, size: W * 0.05, lines: 6, role: "bb", color: ink, accent: readable(P.bg, P.accent, true), lh: 1.18 });
+      const q = text(ctx, copy.headline, { x: m, y, w: W * 0.5, size: W * 0.05, lines: 6, role: "bb", color: ink, accent: brandDisplay(P.bg, P.accent), lh: 1.18 });
       y += q.h + H * 0.03;
       const nm = copy.name ? `<line x1="${n(m)}" y1="${n(y)}" x2="${n(m + W * 0.5)}" y2="${n(y)}" stroke="${mix(P.bg, P.ink, 0.3)}" stroke-width="2"/>` + text(ctx, copy.name, { x: m + W * 0.01, y: y + H * 0.02, w: W * 0.5, size: W * 0.032, lines: 1, role: "b", upper: true, track: 0.04, color: readable(P.bg, P.accent2!) }).svg : "";
       return wrap(ctx, b.defs + b.bg + art(ctx.photo || ctx.art, 0, 0, W, H * 0.86) + (ctx.photo || ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrim)"/>` : "") + b.grain
@@ -567,7 +572,7 @@ export const LAYOUTS: Layout[] = [
       const labels = (copy.kicker || "").split(/\s*[·|•]\s*/).filter(Boolean).slice(0, 3);
       const top = labels.map((t, i) => text(ctx, t, { x: labels.length === 1 ? m : m + (W - 2 * m) * i / Math.max(1, labels.length - 1), y: H * 0.05, w: W * 0.3, size: wide ? H * 0.026 : W * 0.02, lines: 1, role: "b", upper: true, track: 0.12, color: soft, anchor: labels.length === 1 ? "start" : i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle" }).svg).join("");
       let y = wide ? H * 0.3 : H * 0.36;
-      const hl = text(ctx, copy.headline, { x: m, y, w: W * (wide ? 0.42 : 0.5), size: wide ? H * 0.1 : W * 0.085, lines: 3, role: "d", color: ink, accent: readable(P.bg, P.accent, true) });
+      const hl = text(ctx, copy.headline, { x: m, y, w: W * (wide ? 0.42 : 0.5), size: wide ? H * 0.1 : W * 0.085, lines: 3, role: "d", color: ink, accent: brandDisplay(P.bg, P.accent) });
       y += hl.h + H * 0.02;
       const rule = `<rect x="${n(m)}" y="${n(y)}" width="${n(W * 0.16)}" height="${n(Math.max(3, W * 0.004))}" fill="${readable(P.bg, P.accent, true)}"/>`;
       y += H * 0.03;
@@ -593,12 +598,15 @@ export const LAYOUTS: Layout[] = [
       const hl = text(ctx, copy.headline, { x: W / 2, y, w: W * 0.84, size: W * 0.085, lines: 3, role: "d", color: ink, accent: acc, anchor: "middle" });
       y += hl.h + H * 0.006;
       const rule = `<rect x="${n(W / 2 - W * 0.04)}" y="${n(y)}" width="${n(W * 0.08)}" height="3" fill="${acc}"/>`;
-      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y: y + H * 0.018, w: W * 0.66, size: W * 0.026, lines: 2, color: soft, anchor: "middle" }) : { svg: "" };
+      const sl = copy.subline ? text(ctx, copy.subline, { x: W / 2, y: y + H * 0.018, w: W * 0.66, size: W * 0.026, lines: 2, color: soft, anchor: "middle" }) : { svg: "", h: 0 };
+      // Solid backdrop under ALL the top text (headline + subline), fading only below it — the picture never shows through words.
+      const textEnd = y + H * 0.018 + (sl.h || 0) + H * 0.02, fadeEnd = textEnd + H * 0.1;
+      const topScrim = `<linearGradient id="scrimTT" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${n(fadeEnd)}"><stop offset="0" stop-color="${P.bg}"/><stop offset="${n(textEnd / fadeEnd * 100) / 100}" stop-color="${P.bg}" stop-opacity="0.97"/><stop offset="1" stop-color="${P.bg}" stop-opacity="0"/></linearGradient>`;
       const svc = (copy.bullets || []).slice(0, 5), cw = (W - 2 * m) / Math.max(1, svc.length);
       const row = svc.map((t, i) => text(ctx, t, { x: m + cw * (i + 0.5), y: H * 0.8, w: cw - W * 0.02, size: W * 0.02, min: W * 0.014, lines: 2, role: "bb", upper: true, track: 0.08, color: ink, anchor: "middle" }).svg + (i ? `<line x1="${n(m + cw * i)}" y1="${n(H * 0.795)}" x2="${n(m + cw * i)}" y2="${n(H * 0.84)}" stroke="${mix(P.bg, P.ink, 0.25)}" stroke-width="1.5"/>` : "")).join("");
       const cta = copy.cta ? text(ctx, copy.cta, { x: W / 2, y: H * 0.875, w: W * 0.8, size: W * 0.026, lines: 1, role: "bb", upper: true, track: 0.14, color: ink, accent: acc, anchor: "middle" }).svg : "";
       const web = copy.contacts?.find((c) => c.kind === "web") || copy.contacts?.[0];
-      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<rect width="${W}" height="${H}" fill="url(#scrimT)"/><rect width="${W}" height="${H}" fill="url(#scrimB)"/>` : "") + b.grain
+      return wrap(ctx, b.defs + b.bg + art(ctx.art, 0, 0, W, H) + (ctx.art ? `<defs>${topScrim}</defs><rect width="${W}" height="${n(fadeEnd)}" fill="url(#scrimTT)"/><rect width="${W}" height="${H}" fill="url(#scrimB)"/>` : "") + b.grain
         + lg + hl.svg + rule + sl.svg + row + cta + (web ? text(ctx, web.text, { x: W / 2, y: H * 0.93, w: W * 0.7, size: W * 0.022, lines: 1, color: soft, anchor: "middle", track: 0.06 }).svg : ""));
     },
   },
@@ -627,6 +635,104 @@ export const LAYOUTS: Layout[] = [
       return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="${paper}"/>` + b.grain.replace('opacity="0.06"', 'opacity="0.1"') + grid + band + hero
         + logo(ctx, W * 0.06, H * 0.035, W * 0.06, "start", paper) + hl.svg + kk
         + (web ? text(ctx, web.text, { x: W / 2, y: H * 0.92, w: W * 0.8, size: W * 0.035, lines: 1, role: "bb", color: readable(paper, P.accent, true), anchor: "middle" }).svg : ""));
+    },
+  },
+  {
+    id: "billboard_cutout", name: "Billboard cut-out (Guru house style: stacked weight-contrast headline, cut-out person bleeding off the right, dark brand footer with QR)", formats: [...PORTRAIT, "banner"],
+    uses: "headline as 2–3 SHORT sentences ('No long story. Find work. *Call workman.*' — the LAST sentence, or the words in *asterisks*, becomes the bold brand-colour line; the others are light weight), kicker (optional second-language line, e.g. Yoruba/Pidgin, shown under the headline), bullets (0–4 services as 'Title: short detail'), subline (2–3 tiny lines if no bullets), cta (footer promise e.g. 'Free. No login.'), contacts (web — becomes the big footer wordmark + a real QR code). Best with the client's own photo (it is cut out automatically). Local services, marketplaces, apps, jobs, trades, public notices, standing boards.",
+    art: (bg) => `Composition: ONE real person (head and shoulders to waist), smiling, facing camera, standing on the RIGHT 55% of the frame and cropped by the bottom edge; the LEFT 45% and the top 35% are completely empty, a seamless plain studio backdrop in exactly ${bg}.`,
+    render(ctx) {
+      const { W, H, P, copy } = ctx; const wide = W > H * 1.2, tall = H > W * 1.6, m = wide ? W * 0.05 : W * 0.075;
+      const pr = PAIRS[ctx.pair];
+      const lightFam = /Anton|Bebas|Archivo Black|DM Serif|Great Vibes|Pacifico/.test(pr.d.f) ? pr.b.f : pr.d.f;
+      const light = isDark(P.bg) ? mix(P.bg, "#ffffff", 0.06) : mix(P.bg, "#ffffff", 0.75);
+      const ink = readable(P.bg, P.ink, true), acc = brandDisplay(P.bg, P.accent), soft = readable(P.bg, mix(P.ink, P.bg, 0.2));
+      const dark = isDark(P.ink) && !isDark(P.bg) ? P.ink : isDark(P.accent2 || "#fff") ? P.accent2! : "#1E1F22";
+      const web = copy.contacts?.find((c) => c.kind === "web") || copy.contacts?.find((c) => c.kind === "handle") || copy.contacts?.[0];
+      const footer = !tall && !!(web || ctx.qr || copy.cta);
+      const barH = footer ? (wide ? H * 0.2 : H * (W > H * 0.9 ? 0.17 : 0.15)) : 0, barY = H - barH;
+      // Headline: sentences stacked, weight contrast (light → bold accent), tight tracking.
+      const raw = (copy.headline || "").trim();
+      let segs: { t: string; bold: boolean }[];
+      if (raw.includes("*")) {
+        segs = raw.split(/(\*[^*]+\*)/).map((x) => x.trim()).filter(Boolean).map((x) => ({ t: x.replace(/\*/g, ""), bold: x.startsWith("*") }));
+      } else {
+        const ss = raw.split(/(?<=[.!?])\s+/).filter(Boolean);
+        segs = ss.length > 1 ? ss.map((t, i) => ({ t, bold: i === ss.length - 1 })) : [{ t: raw, bold: true }];
+      }
+      segs = segs.slice(0, 4);
+      const hw = W * (wide ? 0.52 : 0.86);
+      const square = !wide && H < W * 1.1;
+      const target = wide ? H * 0.12 : W * (square ? 0.085 : segs.length > 2 ? 0.1 : 0.115), track = -0.045;
+      const fit = (size: number, min: number) => segs.map((g) => text(ctx, g.t, { x: m, y: 0, w: hw, size, min, lines: 2, family: g.bold ? pr.d.f : lightFam, weight: g.bold ? pr.d.w : 400, upper: g.bold ? pr.upper : false, track: g.bold && pr.upper ? 0 : track, lh: 0.98, color: ink }));
+      const common = Math.min(...fit(target, target * 0.5).map((r) => r.size));
+      let y = wide ? H * 0.2 : H * (tall ? 0.2 : square ? 0.15 : 0.15);
+      const head = segs.map((g) => { const r = text(ctx, g.t, { x: m, y, w: hw, size: common, min: common, lines: 2, family: g.bold ? pr.d.f : lightFam, weight: g.bold ? pr.d.w : 400, upper: g.bold ? pr.upper : false, track: g.bold && pr.upper ? 0 : track, lh: 0.98, color: g.bold ? acc : ink }); y += r.h - common * 0.12; return r.svg; }).join("");
+      const headEnd = y;
+      y += common * 0.35;
+      const colW = W * (wide ? 0.4 : 0.44);
+      // Second-language line(s): one sentence per line, never broken mid-phrase.
+      let kk = { svg: "", h: 0 };
+      if (copy.kicker) { const ks = copy.kicker.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 3); const ksz = wide ? H * 0.045 : W * 0.045; let ky = y; kk.svg = ks.map((t) => { const r = text(ctx, t, { x: m, y: ky, w: W * (wide ? 0.45 : 0.6), size: ksz, min: ksz * 0.6, lines: 1, family: lightFam, weight: 400, track: -0.02, color: ink }); ky += r.h + ksz * 0.15; return r.svg; }).join(""); kk.h = ky - y; }
+      y += kk.h ? kk.h + H * 0.02 : 0;
+      const items = (copy.bullets || []).slice(0, wide ? 2 : 4);
+      let col = "";
+      if (items.length || copy.subline) {
+        col += `<rect x="${n(m)}" y="${n(y)}" width="${n(colW * 0.75)}" height="${n(Math.max(3, W * 0.003))}" fill="${ink}"/>`;
+        y += H * 0.035;
+        const bottom = (footer ? barY : H * 0.8) - H * 0.03;
+        if (items.length) {
+          const step = Math.min(H * 0.075, (bottom - y) / items.length);
+          for (const t of items) {
+            const [ti, de] = t.includes(":") ? [t.split(":")[0].trim(), t.split(":").slice(1).join(":").trim()] : [t, ""];
+            const a = text(ctx, ti, { x: m, y, w: colW, size: Math.min(W * 0.036, step * 0.42), lines: 1, family: pr.d.f === lightFam ? pr.d.f : pr.b.f, weight: pr.d.f === lightFam ? Math.min(pr.d.w, 700) : pr.b.bw, track: -0.03, color: ink });
+            const b2 = de ? text(ctx, de, { x: m, y: y + a.h * 0.95, w: colW, size: Math.min(W * 0.026, step * 0.3), lines: 1, color: soft }) : { svg: "" };
+            col += a.svg + b2.svg; y += step;
+          }
+        } else if (copy.subline) {
+          col += text(ctx, copy.subline, { x: m, y, w: colW * 0.9, size: wide ? H * 0.04 : W * 0.04, lines: 4, family: lightFam, weight: 400, track: -0.03, color: ink, lh: 1.2 }).svg;
+        }
+      }
+      // The person: cut-out hugs the right edge and stands on the footer; a normal photo fades into the backdrop.
+      const pic = ctx.cutout || ctx.photo || ctx.art;
+      const top = wide ? H * 0.06 : Math.max(H * (tall ? 0.36 : 0.28), headEnd + common * 0.15), px = wide ? W * 0.46 : W * 0.3, pw = W - px, ph = (footer ? barY : H) - top;
+      let person = "";
+      if (pic && ctx.cutout && pic === ctx.cutout) person = `<image href="${pic}" x="${n(px)}" y="${n(top)}" width="${n(pw + W * 0.04)}" height="${n(ph)}" preserveAspectRatio="xMaxYMax meet" filter="url(#cutshadow)"/>`;
+      else if (pic) {
+        const fx = wide ? W * 0.5 : W * 0.42;
+        person = art(pic, fx, top, W - fx, ph) + `<rect x="${n(fx)}" y="${n(top)}" width="${n((W - fx) * 0.45)}" height="${n(ph)}" fill="url(#fadeL)"/><rect x="${n(fx)}" y="${n(top)}" width="${n(W - fx)}" height="${n(ph * 0.25)}" fill="url(#fadeT)"/>`;
+      }
+      // Footer: dark brand band, QR on a white tile, the web address as a wordmark (TLD in brand colour), promise in brand colour.
+      let foot = "";
+      if (footer) {
+        const darkFg = readable(dark, "#ffffff", true), accOnDark = readable(dark, P.accent, true);
+        foot += `<rect x="0" y="${n(barY)}" width="${W}" height="${n(barH)}" fill="${dark}"/>`;
+        let fx = m;
+        if (ctx.qr) {
+          const qs = barH * 0.72, pad = qs * 0.08, qy = barY + (barH - qs) / 2, sc = (qs - 2 * pad) / ctx.qr.n;
+          foot += `<rect x="${n(fx)}" y="${n(qy)}" width="${n(qs)}" height="${n(qs)}" rx="${n(qs * 0.08)}" fill="#ffffff"/><g transform="translate(${n(fx + pad)} ${n(qy + pad)}) scale(${n(sc * 1000) / 1000})"><path d="${ctx.qr.d}" fill="#111111" shape-rendering="crispEdges"/></g>`;
+          fx += qs + W * 0.04;
+        }
+        const fw = W - fx - m;
+        if (web) {
+          const w0 = web.text.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+          const dot = w0.indexOf(".");
+          const body = dot > 0 ? `${w0.slice(0, dot)}*${w0.slice(dot)}*` : w0;
+          const wm = text(ctx, body, { x: fx, y: barY + barH * (copy.cta ? 0.14 : 0.26), w: fw * (copy.cta && !ctx.qr ? 0.62 : 1), size: barH * 0.42, min: barH * 0.2, lines: 1, family: pr.d.f, weight: pr.d.w, upper: false, track: -0.04, color: darkFg, accent: accOnDark });
+          foot += wm.svg;
+          if (copy.cta) foot += ctx.qr || wide
+            ? text(ctx, copy.cta, { x: fx, y: barY + barH * 0.14 + wm.h + barH * 0.02, w: fw, size: barH * 0.16, lines: 1, family: pr.d.f, weight: Math.min(pr.d.w, 800), track: -0.02, color: accOnDark }).svg
+            : text(ctx, copy.cta, { x: W - m, y: barY + barH * 0.3, w: fw * 0.34, size: barH * 0.17, lines: 2, family: lightFam, weight: 400, track: -0.02, color: darkFg, anchor: "end", lh: 1.15 }).svg;
+        } else if (copy.cta) foot += text(ctx, copy.cta, { x: fx, y: barY + barH * 0.3, w: fw, size: barH * 0.3, lines: 1, role: "d", color: accOnDark }).svg;
+      } else if (web || copy.cta) {
+        // Tall story: a dark pill with the address and an arrow, like the house story format.
+        const label = (web?.text || copy.cta || "").replace(/^https?:\/\/(www\.)?/i, "");
+        const ph2 = W * 0.13, pl = pill(ctx, label, m, H * 0.83, ph2, dark, readable(dark, "#ffffff"), { arrow: true });
+        foot += pl.svg.replace(/(<g transform="[^"]+"[^>]*stroke=")[^"]+/, `$1${readable(dark, P.accent, true)}`);
+      }
+      const b = base(ctx, `<linearGradient id="paper" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${P.bg}"/></linearGradient>` + grad("fadeL", P.bg, "lr", [[0, 1], [1, 0]]) + grad("fadeT", P.bg, "tb", [[0, 1], [1, 0]]));
+      return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="url(#paper)"/>` + b.grain + person
+        + logo(ctx, m, H * (tall ? 0.1 : 0.05), wide ? H * 0.09 : W * 0.07, "start", P.bg) + head + kk.svg + col + foot);
     },
   },
   {

@@ -142,8 +142,11 @@ async function fetchImage(url: string, max = 6_000_000) {
   const bytes = new Uint8Array(await img.arrayBuffer());
   return bytes.length > max ? null : `data:${type};base64,${b64(bytes.buffer)}`;
 }
+const LOCAL_TAG = /afric|nigeria|black|ghana|kenya|afro|lagos|yoruba|igbo|hausa/i;
 async function stockPhoto(query: string, w: number, h: number, pick: number): Promise<string | null> {
   if (!query) return null;
+  // People must look like the client's real audience (Nigerian) — localise people searches and prefer local results.
+  if (/\b(person|people|man|men|woman|women|worker|workers|student|students|team|customer|customers|seeker|professional|artisan|technician|plumber|tailor|mechanic|driver|trader|family|friends|girl|boy|lady|guy|staff|employee|portrait|smiling)\b/i.test(query) && !LOCAL_TAG.test(query)) query = `african ${query}`;
   const portrait = h > w * 1.15, landscape = w > h * 1.15;
   const tries: (() => Promise<string | null>)[] = [];
   const pexels = Deno.env.get("PEXELS_API_KEY"), pixabay = Deno.env.get("PIXABAY_API_KEY");
@@ -156,7 +159,9 @@ async function stockPhoto(query: string, w: number, h: number, pick: number): Pr
   if (pixabay) tries.push(async () => {
     const r = await timed(`https://pixabay.com/api/?key=${pixabay}&q=${encodeURIComponent(query)}&image_type=photo&orientation=${portrait ? "vertical" : landscape ? "horizontal" : "all"}&safesearch=true&per_page=12`, {}, 10_000);
     if (!r.ok) { lastArtError = `pixabay ${r.status}`; return null; }
-    const hits = (await r.json())?.hits || [];
+    const all = (await r.json())?.hits || [];
+    const local = LOCAL_TAG.test(query) ? all.filter((x: { tags?: string }) => LOCAL_TAG.test(x.tags || "")) : [];
+    const hits = local.length ? local : all;
     const hit = hits[pick % Math.max(1, hits.length)];
     return hit ? fetchImage(hit.largeImageURL || hit.webformatURL) : null;
   });
@@ -169,6 +174,19 @@ async function stockPhoto(query: string, w: number, h: number, pick: number): Pr
   });
   for (const t of tries) { const got = await t().catch((e) => { lastArtError = String(e); return null; }); if (got) return got; }
   return null;
+}
+
+/** A real, scannable QR code for the brand's web address (path in module units). */
+async function qrFor(data: string): Promise<{ n: number; d: string } | null> {
+  try {
+    // deno-lint-ignore no-explicit-any
+    const mod: any = await import("https://esm.sh/qrcode-generator@1.4.4");
+    const qrcode = mod.default || mod;
+    const q = qrcode(0, "M"); q.addData(data); q.make();
+    const n = q.getModuleCount(); let d = "";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+    return { n, d };
+  } catch (e) { console.error("qr", e); return null; }
 }
 
 /** Free, keyless AI images (Pollinations) — last-resort fallback so designs are never text-only. */
@@ -220,7 +238,7 @@ async function rasterize(svg: string, width = 560): Promise<string | null> {
 type Score = { score: number; issues: string; fix: "none" | "picture" | "layout" | "treatment" | "copy" };
 async function scoreDesign(b: Brain, png: string, brief: string): Promise<Score> {
   try {
-    const out = parseJson<Score>(await think(b, "plan", `You are the creative director of an award-winning studio doing final QC before a paying client sees this design. Be strict. Score 1–10 where 8 means "I would proudly ship this", 10 is award-level. Deduct heavily for: any overlapping or cut-off text, text over busy picture areas, weak contrast, awkward empty or cramped areas, a picture that looks fake/cheap/off-brand/off-industry, visible stray text or watermarks inside the picture, poor alignment, more than one competing focal point, off-brand colours, generic AI look. Reply JSON only: {"score":n,"issues":"short list","fix":"none|picture|layout|treatment|copy"} — fix = the single change that would most improve it.`, [{ text: `Brief summary: ${brief}` }, { media: { mime: "image/png", data: png } }]));
+    const out = parseJson<Score>(await think(b, "plan", `You are the creative director of an award-winning studio doing final QC before a paying client sees this design. Be strict. Score 1–10 where 8 means "I would proudly ship this", 10 is award-level. Deduct heavily for: any overlapping or cut-off text, text over busy picture areas, weak contrast, awkward empty or cramped areas, a picture that looks fake/cheap/off-brand/off-industry, visible stray text or watermarks inside the picture, poor alignment, more than one competing focal point, off-brand colours (anything not in the brief's brand colours), a missing or wrong logo, people who don't look like the local audience, copy that drifts from the client's own message or sounds corporate when the brand speaks plainly, generic AI look. The bar is our house standard: clean light or brand-colour backdrop, logo top-left, huge tight headline with weight contrast and the brand colour on the key line, one real person large and well cut out, a tidy footer with the web address — anything weaker than that is below 8. Reply JSON only: {"score":n,"issues":"short list","fix":"none|picture|layout|treatment|copy"} — fix = the single change that would most improve it.`, [{ text: `Brief summary: ${brief}` }, { media: { mime: "image/png", data: png } }]));
     return { score: Math.max(1, Math.min(10, Number(out.score) || 6)), issues: String(out.issues || ""), fix: (["none", "picture", "layout", "treatment", "copy"].includes(out.fix) ? out.fix : "picture") as Score["fix"] };
   } catch { return { score: 7, issues: "", fix: "none" }; }
 }
@@ -352,6 +370,11 @@ PROCESS
 BRAND DIRECTION IS SACRED: from everything supplied, write "brand_direction": one or two sentences capturing the brand's colours, type feel (e.g. rounded friendly sans, elegant serif, condensed bold), imagery style, tone of voice and formality. Every option follows it. Pick the type pair closest to the brand's own fonts and use it in all options unless the brand clearly uses two styles. Write copy in the brand's tone (formal, playful, faith-based, street, luxury …) and in the language/mix the client uses.
 BRAND COLOURS ARE SACRED: if the client has brand colours (from their logo — main colours are listed next to each image — or stated in the brief by name or hex), EVERY option must be built only from those brand colours plus neutrals (white, off-white, greys, near-black). Use house palettes only for structure ideas, re-coloured with the brand colours. Return them as "brand_colors": ["#RRGGBB", …] (empty if the client has none). Without brand colours, choose a house palette that suits the industry.
 
+THE ORIGINAL MESSAGE IS SACRED: the client's own words are the message. Keep their headline idea, claims, offer and wording; tighten and polish them, never replace them with a different message, never add corporate jargon or claims they did not make. If the brief or their own designs already have a line (e.g. "No long story. Find work. Call workman."), USE IT as written. Write in the language mix they use (English, Pidgin, Yoruba lines etc.) for the audience they actually serve (e.g. artisans and everyday workers, not "corporate professionals", if that is who the site serves).
+LINKS AND WEBSITES: when the client gives a website or social link, it is their brand source of truth — read the notes from it: logo (use it), brand colours (use them exactly), fonts, headings and their tone, who the service is for, what it offers. Base the copy on what the site actually says. Never contradict it.
+THEIR OWN PAST DESIGNS ARE THE STANDARD TO MATCH AND BEAT: if images look like the client's own designs (their logo on them), mark them role "brand" and copy their system — layout habits, type weights, colour proportions, photo style, footer, QR — then make each option a sharper, cleaner evolution of it.
+OUR HOUSE STANDARD (what an excellent result looks like — e.g. our findjob.ng work): a light neutral or single brand-colour backdrop; the logo top-left; a huge, tightly tracked headline in 2–3 short sentences with weight contrast (light lines, then the last line bold in the brand colour); a real local person cut out and placed large on the right, bleeding off the edge; short services list or 2 calm lines; a dark brand footer with a scannable QR, the web address as a wordmark and a short promise ("Free. No login."). Nothing else. Use layout "billboard_cutout" for this — it is the first choice whenever the client gave a photo of a person, and for local services, marketplaces, apps and public boards.
+
 PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignment, Proximity; Refactoring UI, Don't Make Me Think, Laws of UX, WCAG, and award-winning Behance/Dribbble work)
 - Hierarchy through weight and colour, not size alone: one dominant headline, one supporting line, then details. Max 3 levels.
 - One focal point and ONE obvious next action (cta) — Hick's law: fewer choices win. Group related details together (proximity).
@@ -363,7 +386,7 @@ PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignm
 - Never generic AI look: no purple-pink gradients, no stock clichés (handshakes, lightbulbs) unless the brief truly calls for them, no filler words like "Elevate", "Unlock", "Seamless".
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
 - Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), brand (the client's OWN past designs, brand guide or packaging — follow their style closely), reference (someone else's design the client likes — borrow mood, never brand) or ignore.
-- IMAGERY IS ESSENTIAL: at least 3 of 4 options use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). "art" describes the SUBJECT ONLY — who/what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style — telling the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never text, letters, logos or brand names in art. Also give "photo_query": 3–6 plain English words to find a REAL stock photo (e.g. "nigerian friends laughing phone"). If the client uploaded a photo to feature, set "use_photo": true where it fits.
+- IMAGERY IS ESSENTIAL: at least 3 of 4 options use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). "art" describes the SUBJECT ONLY — who/what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style — telling the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never text, letters, logos or brand names in art. Also give "photo_query": 3–6 plain English words to find a REAL stock photo (e.g. "nigerian friends laughing phone"). If the client uploaded a photo of a person or product, set "use_photo": true on at least 3 options (it is automatically cut out) — a real client photo always beats stock.
 - EVERY ELEMENT FOLLOWS BRAND + INDUSTRY: pictures (subject, people, wardrobe, setting, props, lighting, photo vs illustration vs 3D), icons/stickers/shapes, palette, type and copy tone must all match the research brand profile (imagery_style, dos/donts) and the industry_playbook. E.g. a church gets reverent warm imagery, never party neon; a logistics brand shows its real trucks/riders/boxes in brand colours; a salon shows styled hair, not generic office people; food shows the actual dish type. Wardrobe and props carry the brand colours. photo_query must name the industry subject specifically (e.g. "nigerian bride braids salon", "dispatch rider lagos parcel").
 - PLAN EACH DESIGN before filling it: write composition_plan (focal point, eye path, subject placement vs text, the single standout). Then choose the picture EDIT treatment: full (natural photo), graded (colour-graded toward the palette — default for photos so they feel part of the brand), duotone (photo turned into two brand colours — bold/editorial/awareness), mono (black & white for premium/serious), framed (photo inside a rounded frame with shadow — for busy photos or webinars). Client photos that are cut-outs (transparent background) are placed whole with a floor shadow.
 - Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
@@ -462,7 +485,7 @@ function isPublicUrl(raw: string) {
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 type InFile = { url: string; name: string; type: string; colors?: string[]; cutoutUrl?: string };
-type Img = { name: string; mime: string; data: string; colors?: string[]; cutout?: string };
+type Img = { name: string; mime: string; data: string; colors?: string[]; cutout?: string; label?: string };
 
 async function fetchMedia(url: string, max = 9_000_000) {
   const r = await fetchWithTimeout(url, 12000);
@@ -486,14 +509,49 @@ async function readDoc(f: InFile): Promise<Part | null> {
   } catch { return null; }
 }
 
-function siteColors(html: string): string[] {
+const toHex2 = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+function hslHex(h: number, s: number, l: number) { s /= 100; l /= 100; const k = (n: number) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return toHex2(f(0) * 255, f(8) * 255, f(4) * 255); }
+const satOf = (c: string) => { const v = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)); return Math.max(...v) - Math.min(...v); };
+/** Brand colours of a site: theme-color, brand CSS variables (incl. shadcn/Lovable HSL tokens), SVG logo fills, then the most used saturated colours in its HTML + CSS. */
+function siteColors(html: string, css = "", logoSvg = ""): string[] {
+  const strong: string[] = [];
   const theme = /<meta[^>]+name=["']theme-color["'][^>]+content=["'](#[0-9a-f]{6})/i.exec(html)?.[1];
+  if (theme) strong.push(theme.toUpperCase());
+  const all = html + "\n" + css;
+  for (const m of all.matchAll(/--(?:primary|brand|accent|secondary|main|theme)[\w-]*\s*:\s*([^;}]+)/gi)) {
+    const v = m[1].trim(); let c = "";
+    const hx = /#([0-9a-f]{6})\b/i.exec(v); const hs = /^(?:hsl\()?\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%/i.exec(v); const rg = /rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(v);
+    if (hx) c = "#" + hx[1].toUpperCase(); else if (hs) c = hslHex(+hs[1], +hs[2], +hs[3]); else if (rg) c = toHex2(+rg[1], +rg[2], +rg[3]);
+    if (c && !/foreground/i.test(m[0])) strong.push(c);
+  }
+  for (const m of logoSvg.matchAll(/(?:fill|stop-color|stroke)\s*[:=]\s*["']?#([0-9a-f]{6})\b/gi)) strong.push("#" + m[1].toUpperCase());
   const counts = new Map<string, number>();
-  for (const m of html.matchAll(/#([0-9a-f]{6})\b/gi)) { const c = "#" + m[1].toUpperCase(); const [r, g, b] = [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16)); if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; counts.set(c, (counts.get(c) || 0) + 1); }
-  return [...new Set([...(theme ? [theme.toUpperCase()] : []), ...[...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0])])].slice(0, 3);
+  for (const m of all.matchAll(/#([0-9a-f]{6})\b/gi)) { const c = "#" + m[1].toUpperCase(); if (satOf(c) < 40) continue; counts.set(c, (counts.get(c) || 0) + 1); }
+  // Dark near-neutral brand ink (e.g. charcoal) from the logo or variables is kept; washed greys are dropped.
+  const keep = (c: string) => satOf(c) >= 40 || parseInt(c.slice(1, 3), 16) < 70;
+  return [...new Set([...strong.filter(keep), ...[...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0])])].slice(0, 4);
 }
 
-type LinkResult = { text?: string; image?: { mime: string; data: string }; colors?: string[]; fonts?: string[]; logo?: { mime: string; data: string } };
+type Pic = { mime: string; data: string };
+type LinkResult = { text?: string; image?: Pic; colors?: string[]; fonts?: string[]; logo?: Pic; shot?: Pic; samples?: (Pic & { label: string })[] };
+
+/** A real screenshot of the page as a visitor sees it (free, keyless) — essential for apps/SPAs whose HTML is empty. */
+async function screenshot(url: string): Promise<Pic | undefined> {
+  const tries = [`https://s0.wp.com/mshots/v1/${encodeURIComponent(url)}?w=1280&h=960`, `https://image.thum.io/get/width/1280/crop/960/noanimate/${url}`];
+  for (const t of tries) for (let k = 0; k < 2; k++) {
+    try {
+      const r = await fetchWithTimeout(t, 12000);
+      const type = (r.headers.get("content-type") || "").split(";")[0];
+      if (r.ok && /^image\/(jpeg|png|webp)$/.test(type)) { const by = new Uint8Array(await r.arrayBuffer()); if (by.length > 15_000) return { mime: type, data: b64(by.buffer) }; }
+    } catch { /* retry */ }
+    await new Promise((res) => setTimeout(res, 2500)); // mShots returns a placeholder while it renders the first time
+  }
+  return undefined;
+}
+/** Text of a JavaScript-rendered page (apps built with React/Lovable/Next), via a free reader. */
+async function renderedText(url: string): Promise<string> {
+  try { const r = await fetchWithTimeout(`https://r.jina.ai/${url}`, 15000); return r.ok ? (await r.text()).slice(0, 12000) : ""; } catch { return ""; }
+}
 const metaContent = (html: string, key: string) => new RegExp(`<meta[^>]+(?:name|property)=["']${key}["'][^>]+content=["']([^"']*)`, "i").exec(html)?.[1] || new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:name|property)=["']${key}["']`, "i").exec(html)?.[1] || "";
 const absUrl = (u: string, base: string) => { try { return new URL(u, base).href; } catch { return ""; } };
 async function smallImage(url: string, max = 2_500_000) {
@@ -514,22 +572,49 @@ async function readLink(url: string): Promise<LinkResult> {
     if (type === "application/pdf") { const by = new Uint8Array(await r.arrayBuffer()); return by.length < 9_000_000 ? { text: `PDF from ${url} (attached below).`, image: undefined, logo: undefined, colors: [], fonts: [], ...{ pdf: b64(by.buffer) } } as LinkResult : { text: `Link ${url}: PDF too large.` }; }
     if (!(type.includes("html") || type.startsWith("text/"))) return { text: `Link ${url}: (${type || "unknown"} file, not readable)` };
     const html = (await r.text()).slice(0, 1_500_000);
-    const colors = siteColors(html);
-    const fonts = [...new Set([...html.matchAll(/fonts\.googleapis\.com\/css2?\?family=([^"'&>]+)/gi)].flatMap((m) => decodeURIComponent(m[1]).split("|").map((f) => f.split(":")[0].replace(/\+/g, " "))).concat([...html.matchAll(/font-family:\s*["']?([A-Z][\w ]+?)["']?[,;]/g)].map((m) => m[1].trim())))].filter((f) => !/^(inherit|sans|serif|system|Arial|Helvetica|Times|-apple)/i.test(f)).slice(0, 4);
+    // Modern sites (React/Lovable/Next) keep their brand in CSS files, not the HTML — read up to 2 stylesheets.
+    const cssHrefs = [...html.matchAll(/<link[^>]+rel=["']stylesheet["'][^>]*href=["']([^"']+)|<link[^>]+href=["']([^"']+\.css[^"']*)["']/gi)].map((m) => absUrl(m[1] || m[2], url)).filter((u) => u && isPublicUrl(u)).slice(0, 2);
+    const css = (await Promise.all(cssHrefs.map(async (u) => { try { const c = await fetchWithTimeout(u, 6000); return c.ok ? (await c.text()).slice(0, 800_000) : ""; } catch { return ""; } }))).join("\n");
+    const svgHref = /<img[^>]+(?:class|id|alt)=["'][^"']*logo[^"']*["'][^>]*src=["']([^"']+\.svg[^"']*)/i.exec(html)?.[1] || /<img[^>]+src=["']([^"']+\.svg[^"']*)["'][^>]*(?:class|id|alt)=["'][^"']*logo/i.exec(html)?.[1] || /<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]*href=["']([^"']+\.svg[^"']*)/i.exec(html)?.[1] || "";
+    const inlineSvg = /<svg[^>]*(?:class|id|aria-label)=["'][^"']*logo[^"']*["'][\s\S]*?<\/svg>/i.exec(html)?.[0] || "";
+    let logoSvg = inlineSvg;
+    if (!logoSvg && svgHref) { try { const sr = await fetchWithTimeout(absUrl(svgHref, url), 6000); if (sr.ok) logoSvg = (await sr.text()).slice(0, 400_000); } catch { /* none */ } }
+    const colors = siteColors(html, css, logoSvg);
+    const fontsCss = [...css.matchAll(/font-family:\s*["']?([A-Z][\w ]+?)["']?\s*[,;}]/g)].map((m) => m[1].trim());
+    const fonts = [...new Set([...html.matchAll(/fonts\.googleapis\.com\/css2?\?family=([^"'&>]+)/gi)].flatMap((m) => decodeURIComponent(m[1]).split("|").map((f) => f.split(":")[0].replace(/\+/g, " "))).concat([...html.matchAll(/font-family:\s*["']?([A-Z][\w ]+?)["']?[,;]/g)].map((m) => m[1].trim())).concat(fontsCss))].filter((f) => !/^(inherit|sans|serif|system|Arial|Helvetica|Times|-apple)/i.test(f)).slice(0, 4);
     const ogImage = absUrl(metaContent(html, "og:image") || metaContent(html, "twitter:image"), url);
     const iconHref = /<link[^>]+rel=["'][^"']*(apple-touch-icon|icon)[^"']*["'][^>]*href=["']([^"']+)/i.exec(html)?.[2] || "";
     const logoHref = /<img[^>]+(?:class|id|alt)=["'][^"']*logo[^"']*["'][^>]*src=["']([^"']+\.(?:png|jpe?g|webp))/i.exec(html)?.[1] || "";
-    const [hero, logo] = await Promise.all([smallImage(ogImage), smallImage(absUrl(logoHref || iconHref, url), 1_200_000)]);
+    let svgLogo: { mime: string; data: string } | undefined;
+    if (logoSvg && /<svg/i.test(logoSvg)) { const png = await rasterize(logoSvg.replace(/<svg(?![^>]*xmlns=)/i, '<svg xmlns="http://www.w3.org/2000/svg"'), 600).catch(() => null); if (png) svgLogo = { mime: "image/png", data: png }; }
+    const [hero, logo0] = await Promise.all([smallImage(ogImage), svgLogo ? Promise.resolve(undefined) : smallImage(absUrl(logoHref || iconHref, url), 1_200_000)]);
+    const logo = svgLogo || logo0;
     const heads = [...html.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 12);
     const socials = [...new Set([...html.matchAll(/https?:\/\/(?:www\.)?(instagram|facebook|x|twitter|tiktok|linkedin|youtube)\.com\/[A-Za-z0-9_.\-/]+/gi)].map((m) => m[0]))].slice(0, 6);
     const site = metaContent(html, "og:site_name");
+    const origin = new URL(url).origin;
+    // Work samples / case studies / products shown on the site (large content images, not icons or logos).
+    const imgCands = [...html.matchAll(/<img[^>]+>/gi)].map((m) => ({ src: /src=["']([^"']+)["']/i.exec(m[0])?.[1] || "", alt: /alt=["']([^"']*)["']/i.exec(m[0])?.[1] || "" }))
+      .filter((x) => x.src && !/logo|icon|avatar|sprite|badge|flag|\.svg/i.test(x.src + x.alt));
+    // Key inner pages (case studies, portfolio, services, about) — read for facts and samples.
+    const subHrefs = [...new Set([...html.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => absUrl(m[1], url)).filter((u) => u.startsWith(origin) && u !== url && /case|stud|portfolio|work|project|service|about|product|feature|how/i.test(u)))].slice(0, 2);
+    const [shot, rendered, subs] = await Promise.all([
+      Promise.race([screenshot(url), new Promise<undefined>((res) => setTimeout(() => res(undefined), 20_000))]),
+      htmlToText(html).length < 600 ? renderedText(url) : Promise.resolve(""),
+      Promise.all(subHrefs.map(async (u) => { try { const sr = await fetchWithTimeout(u, 7000); if (!sr.ok) return null; const sh = (await sr.text()).slice(0, 600_000); const t = htmlToText(sh); return { u, t: (t.length < 300 ? await renderedText(u) : t).slice(0, 2500), imgs: [...sh.matchAll(/<img[^>]+src=["']([^"']+\.(?:jpe?g|png|webp)[^"']*)["'][^>]*>/gi)].map((m) => ({ src: m[1], alt: /alt=["']([^"']*)["']/i.exec(m[0])?.[1] || "", base: u })) }; } catch { return null; } })),
+    ]);
+    const renderedImgs = [...rendered.matchAll(/!\[([^\]]*)\]\((https?:[^)\s]+\.(?:jpe?g|png|webp)[^)\s]*)\)/gi)].map((m) => ({ src: m[2], alt: m[1], base: url }));
+    const pool = [...imgCands.map((x) => ({ ...x, base: url })), ...renderedImgs, ...subs.flatMap((x) => x?.imgs || [])].filter((x) => !/logo|icon|avatar|sprite|badge|flag/i.test(x.src + x.alt));
+    const seen = new Set<string>(), samples: (Pic & { label: string })[] = [];
+    for (const x of pool) { const u = absUrl(x.src, x.base); if (!u || seen.has(u)) continue; seen.add(u); const p = await smallImage(u, 2_000_000); if (p && p.data.length > 40_000) samples.push({ ...p, label: `sample from the client's website${x.alt ? `: ${x.alt}` : ""}` }); if (samples.length >= 3 || seen.size > 10) break; }
+    const subText = subs.filter(Boolean).map((x) => `\n— Page ${x!.u}:\n${x!.t}`).join("");
     return {
       text: `From the link ${url}${site ? ` (${site})` : ""}:
-Brand colours on the page: ${colors.join(", ") || "unknown"}. Brand fonts on the page: ${fonts.join(", ") || "unknown"}.
+Brand colours on the site (from its theme, CSS brand variables and logo — use EXACTLY these): ${colors.join(", ") || "unknown"}. Brand fonts on the site: ${fonts.join(", ") || "unknown"}.${logo ? " The site's logo is attached as an image — mark it role \"logo\"." : ""}
 Headings: ${heads.join(" | ") || "—"}
 Social profiles: ${socials.join(", ") || "—"}
-${htmlToText(html)}`,
-      colors, fonts, image: hero, logo,
+${htmlToText(html)}${rendered ? `\nAs rendered in a browser (the site is an app):\n${rendered}` : ""}${subText}${shot ? "\nA screenshot of the site is attached — read its text, sections, UI, colours and imagery." : ""}${samples.length ? `\n${samples.length} sample image(s) from the site are attached (work samples, case studies, products or people) — feature them where they fit (role "photo").` : ""}`,
+      colors, fonts, image: hero, logo, shot, samples,
     };
   } catch { return { text: `Link ${url}: could not be opened.` }; }
 }
@@ -584,10 +669,12 @@ serve(async (req) => {
     const { data: used } = await db.storage.from(BUCKET).list(`diy/usage/${day}`, { search: who, limit: 50 });
     if ((used?.length || 0) >= DAILY_LIMIT) return json({ error: `You've used today's ${DAILY_LIMIT} free design runs. Come back tomorrow, or let a Guru designer take it from here.`, limit: true }, 429);
 
+    const tStart = Date.now(); // time guards count from here (link reading included)
     // Gather everything the client dropped in.
     const imgFiles = files.filter((f) => IMAGE_TYPES.includes(f.type)).slice(0, 6);
     const docFiles = files.filter((f) => !f.type.startsWith("image/")).slice(0, 4);
-    const links = variationOf ? [] : [...new Set((text.match(/https?:\/\/[^\s<>"')\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, "")))].slice(0, 5);
+    const bare = (text.replace(/https?:\/\/[^\s<>"')\]]+/g, " ").match(/\b(?:www\.)?[a-z0-9-]{2,}\.(?:com\.ng|org\.ng|edu\.ng|gov\.ng|ng|com|org|net|io|co|africa|guru|app|dev|store|shop)\b(?:\/[^\s<>"')\]]*)?/gi) || []).filter((d) => !/@/.test(d)).map((d) => `https://${d}`);
+    const links = variationOf ? [] : [...new Set([...(text.match(/https?:\/\/[^\s<>"')\]]+/g) || []), ...bare].map((u) => u.replace(/[.,;:!?]+$/, "")))].slice(0, 5);
     const [imgData, docParts, linkResults] = await Promise.all([
       Promise.all(imgFiles.map(async (f) => { const m = await fetchMedia(f.url, 5_000_000).catch(() => null); const c = f.cutoutUrl ? await fetchMedia(f.cutoutUrl, 6_000_000).catch(() => null) : null; return m ? { ...m, cutout: c ? `data:image/png;base64,${c.data}` : undefined } : null; })),
       Promise.all(docFiles.map(readDoc)),
@@ -595,9 +682,12 @@ serve(async (req) => {
     ]);
     const imgs: Img[] = [];
     imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors, cutout: m.cutout }); });
+    const linkLogoNames: string[] = [];
     for (const l of linkResults) {
-      if (l.logo && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.logo, colors: l.colors });
-      if (l.image && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
+      if (l.logo && imgs.length < 9) { linkLogoNames.push(`img${imgs.length + 1}`); imgs.push({ name: `img${imgs.length + 1}`, ...l.logo, colors: l.colors, label: "the client's logo, read from their website — put it on every design" }); }
+      if (l.shot && imgs.length < 11) imgs.push({ name: `img${imgs.length + 1}`, ...l.shot, label: "screenshot of the client's website/app — research source; may be shown inside a framed treatment for app promos" });
+      for (const sp of l.samples || []) if (imgs.length < 11) imgs.push({ name: `img${imgs.length + 1}`, mime: sp.mime, data: sp.data, label: sp.label });
+      if (l.image && imgs.length < 11) imgs.push({ name: `img${imgs.length + 1}`, ...l.image, label: "the site's share image (og:image)" });
     }
     const linkPdfs = linkResults.map((l) => (l as { pdf?: string }).pdf).filter(Boolean) as string[];
     const art = true; // pictures always available (stock / FLUX / Pollinations fallback)
@@ -610,11 +700,11 @@ serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     let results: PromiseSettledResult<any>[];
 
-    const t0 = Date.now();
+    const t0 = tStart;
     let research: Record<string, unknown> | null = null;
     const briefParts = (): Part[] => {
       const parts: Part[] = [{ text: `The client wants a ${format.label}. Everything they dropped in:\n\n"""\n${text || "(no text — work from the files)"}\n"""\n\n${imgs.length ? `Images attached, in order: ${imgs.map((i) => i.name).join(", ")}.` : "No images attached."}` }];
-      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.cutout ? " (a clean background-removed cut-out of this photo is also available)" : ""}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
+      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.label ? ` (${i.label})` : ""}${i.cutout ? " (a clean background-removed cut-out of this photo is also available)" : ""}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
       for (const d of docParts) if (d) parts.push(d);
       for (const l of linkResults) if (l.text) parts.push({ text: l.text });
       for (const pdf of linkPdfs.slice(0, 2)) parts.push({ media: { mime: "application/pdf", data: pdf } });
@@ -625,11 +715,11 @@ serve(async (req) => {
     // ===== Research: a strategist reads EVERYTHING first and writes a brand profile the art director must follow =====
     if (!variationOf) {
       try {
-        research = parseJson<Record<string, unknown>>(await think(brain, "plan", `You are a brand strategist and researcher at Guru Designers. Study EVERYTHING the client supplied — their words, every image (read all text in images, logos, packaging, past flyers), documents and the web pages from their links — and write a precise brief for our art director. Extract facts exactly; never invent. Decide the industry/category and what works for it using this playbook:
+        research = parseJson<Record<string, unknown>>(await think(brain, "plan", `You are a brand strategist and researcher at Guru Designers. Study EVERYTHING the client supplied — their words, every image (read all text in images, logos, packaging, past flyers), documents and the web pages from their links, INCLUDING the website screenshots (read every section, service, price, testimonial and the app UI), inner pages, case studies and work samples — and write a precise brief for our art director. Extract facts exactly; never invent. Decide the industry/category and what works for it using this playbook:
 ${playbookCatalog()}
 
 Reply with JSON only:
-{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":["exact font names used by the brand, from their site/brand guide, or the closest Google Fonts match to the lettering in their logo and past designs; headline font first"],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
+{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":["exact font names used by the brand, from their site/brand guide, or the closest Google Fonts match to the lettering in their logo and past designs; headline font first"],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","site_findings":"what the website/app shows: services, sections, case studies, samples, proof, the exact lines it uses","best_assets":["img names worth featuring (logo, client photos, website samples) and why"],"language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
       } catch (e) { console.error("research skipped", e); }
     }
 
@@ -660,6 +750,8 @@ Reply with JSON only:
           const critique = parseJson<typeof planned>(await think(brain, "plan", `You are the creative director reviewing your team's plan before it goes to a paying client. Fix anything weak and return the improved plan in the SAME JSON shape (all fields). Checklist:
 - Does every option clearly serve the summary's one message and one action? Is each headline specific, emotional and under 7 words (no clichés)?
 - Are ALL facts (names, prices, dates, phones, handles, addresses) exactly as in the brief, and nothing invented?
+- Is the client's ORIGINAL message kept — their own lines, claims and language mix (Pidgin/Yoruba lines included), for the audience they really serve? If any option drifted (new claims, corporate jargon, a different audience), restore the client's message.
+- Did the plan use what the website says (logo, exact brand colours, the services and wording on the site)? Where a client photo exists, do at least 3 options use it (use_photo true), with billboard_cutout among them?
 - Do the 4 options truly differ in personality (clear / bold / elegant / playful), layout, palette and type pair?
 - Is EVERY option fully on-brand (brand colours only + neutrals, brand type feel, brand tone of voice, brand imagery style per brand_direction)? Anything off-brand must be corrected.
 - Do palettes follow 60/30/10 with strong text contrast?
@@ -681,12 +773,13 @@ ${JSON.stringify(planned)}` }]));
         plannedBrand = planned.brand_colors || [];
         opts = finalPlan.options.slice(0, 5);
       }
-      const logoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "logo"));
+      // The client's logo: the one the planner marked, else the logo read from their website.
+      const logoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "logo")) || imgs.find((i) => linkLogoNames.includes(i.name));
       const textHex = (text.match(/#[0-9a-fA-F]{6}\b/g) || []);
       const linkColors = linkResults.flatMap((l) => l.colors || []);
       const ownDesigns = imgs.filter((i) => roles.some((r) => r.name === i.name && r.role === "brand")).flatMap((i) => (i.colors || []).slice(0, 2));
       const researchColors = ((research?.brand as { colors?: string[] } | undefined)?.colors || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
-      const brandColors: string[] = variationOf ? (Array.isArray(body.brandColors) ? body.brandColors : []) : [...(logoImg?.colors || []), ...textHex, ...researchColors, ...(Array.isArray(plannedBrand) ? plannedBrand : []), ...linkColors, ...ownDesigns].slice(0, 6);
+      const brandColors: string[] = variationOf ? (Array.isArray(body.brandColors) ? body.brandColors : []) : [...new Set([...(logoImg?.colors || []), ...textHex, ...linkColors, ...researchColors, ...(Array.isArray(plannedBrand) ? plannedBrand : []), ...ownDesigns].map((c) => c.toUpperCase()))].slice(0, 6);
       const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
       const logoUri = logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null;
       const photoCutout = !!photoImg?.cutout;
@@ -710,6 +803,8 @@ ${JSON.stringify(planned)}` }]));
           brandFontsOut = found.map((x) => x.f);
         }
       }
+      const webContact = opts.flatMap((o) => o.copy?.contacts || []).find((c) => c?.kind === "web")?.text || /https?:\/\/[^\s"')]+|\b[a-z0-9-]+\.(?:com|ng|com\.ng|org|net|io|co|africa|guru)\b/i.exec(text)?.[0];
+      const qr = webContact ? await qrFor(/^https?:/i.test(webContact) ? webContact : `https://${webContact.replace(/^\/+/, "")}`) : null;
       const brief = [research?.brand_name, research?.industry, research?.goal, (research?.brand as { tone_of_voice?: string } | undefined)?.tone_of_voice].filter(Boolean).join(" · ") || text.slice(0, 300);
       type Built = { o: LOpt; i: number; svg: string; layoutId: string; pair: PairId; P: Palette; source: string; score?: Score };
       const build = async (o: LOpt, i: number, attempt = 0): Promise<Built> => {
@@ -737,7 +832,7 @@ ${JSON.stringify(planned)}` }]));
         }
         const treatment: Treatment = (["full", "graded", "duotone", "mono", "framed"] as Treatment[]).includes(o.treatment as Treatment) ? o.treatment as Treatment : "graded";
         const svg0 = renderLayout(layout, { W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null,
-          treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null });
+          treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null, qr });
         return { o, i, svg: await finalise(svg0, {}), layoutId: layout.id, pair, P, source: pic.source };
       };
       const qc = async (bt: Built) => { const png = Date.now() - t0 < 105_000 ? await rasterize(bt.svg) : null; bt.score = png ? await scoreDesign(brain, png, brief) : { score: 7, issues: "", fix: "none" }; return bt; };
