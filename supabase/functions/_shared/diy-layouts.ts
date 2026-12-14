@@ -17,7 +17,10 @@ export type Copy = {
 };
 export type Palette = { bg: string; surface: string; ink: string; accent: string; accent2?: string };
 export type PairId = string;
-export type Ctx = { W: number; H: number; P: Palette; pair: PairId; copy: Copy; art?: string | null; logo?: string | null; logoAspect?: number; photo?: string | null };
+export type Treatment = "full" | "graded" | "duotone" | "mono" | "framed";
+export type Ctx = { W: number; H: number; P: Palette; pair: PairId; copy: Copy; art?: string | null; logo?: string | null; logoAspect?: number; photo?: string | null;
+  /** Photo editing before compositing */
+  treatment?: Treatment; focus?: { x: number; y: number }; artAspect?: number; cutout?: string | null };
 
 // ---------- font pairs (display + text), all embedded at render time ----------
 export type PairDef = { d: { f: string; w: number }; b: { f: string; w: number; bw: number }; upper: boolean; track: number; lh: number; note: string };
@@ -191,18 +194,52 @@ export function genArt(ctx: Ctx, area: { x: number; y: number; w: number; h: num
   }
   return `<g clip-path="none">${out}</g>`;
 }
-const art = (href: string | null | undefined, x: number, y: number, w: number, h: number, clip?: string) =>
-  href ? `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${clip ? ` clip-path="url(#${clip})"` : ""}/>` : "";
+// ---------- picture editing: smart focal crop, colour grading, cut-outs ----------
+let CUR: Ctx | null = null;
+let clipN = 0;
+/** Places a picture like a retoucher would: cover-crop around the subject's focal point, graded to the palette; cut-outs sit on the floor with a soft shadow. */
+const art = (href: string | null | undefined, x: number, y: number, w: number, h: number, clip?: string) => {
+  if (!href) return "";
+  const c = CUR, id = `ck${++clipN}`;
+  const filter = c?.treatment && c.treatment !== "full" && c.treatment !== "framed" ? ` filter="url(#tr-${c.treatment})"` : "";
+  if (c?.cutout && href === c.cutout) {
+    // Transparent cut-out: keep whole subject, anchor to the bottom, add a grounded shadow.
+    return `<g${clip ? ` clip-path="url(#${clip})"` : ""}><image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMax meet" filter="url(#cutshadow)"/></g>`;
+  }
+  const a = (href === c?.art && c?.artAspect) || 0;
+  let img: string;
+  if (a && c?.focus) {
+    const fx = Math.min(1, Math.max(0, c.focus.x)), fy = Math.min(1, Math.max(0, c.focus.y));
+    let iw: number, ih: number;
+    if (a > w / h) { ih = h; iw = h * a; } else { iw = w; ih = w / a; }
+    const ix = Math.min(x, Math.max(x + w - iw, x + w / 2 - fx * iw)), iy = Math.min(y, Math.max(y + h - ih, y + h / 2 - fy * ih));
+    img = `<clipPath id="${id}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"/></clipPath><g clip-path="url(#${id})"><image href="${href}" x="${n(ix)}" y="${n(iy)}" width="${n(iw)}" height="${n(ih)}" preserveAspectRatio="none"${filter}/></g>`;
+  } else img = `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${filter}/>`;
+  if (c?.treatment === "framed" && !clip) {
+    const r = Math.min(w, h) * 0.04, pad = Math.min(w, h) * 0.06;
+    img = `<clipPath id="${id}f"><rect x="${n(x + pad)}" y="${n(y + pad)}" width="${n(w - 2 * pad)}" height="${n(h - 2 * pad)}" rx="${n(r)}"/></clipPath><g filter="url(#soft)"><g clip-path="url(#${id}f)">${img}</g></g>`;
+  }
+  return clip ? `<g clip-path="url(#${clip})">${img}</g>` : img;
+};
+/** Render a layout with picture editing applied. Always use this instead of layout.render directly. */
+export function renderLayout(layout: { render: (ctx: Ctx) => string }, ctx: Ctx) { CUR = ctx; try { return layout.render(ctx); } finally { CUR = null; } }
 const grad = (id: string, c: string, dir: "lr" | "rl" | "tb" | "bt", stops: [number, number][]) => {
   const [x1, y1, x2, y2] = { lr: [0, 0, 1, 0], rl: [1, 0, 0, 0], tb: [0, 0, 0, 1], bt: [0, 1, 0, 0] }[dir];
   return `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(([o, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("")}</linearGradient>`;
 };
 const FILTERS = `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#000" flood-opacity="0.22"/></filter>`;
+function treatmentDefs(P: Palette) {
+  const dk = hex(mix(P.accent2 || P.ink, "#000000", 0.45)).map((v) => n(v / 255)), lt = hex(mix(P.bg, "#ffffff", 0.35)).map((v) => n(v / 255)), ac = hex(P.accent).map((v) => n(v / 255));
+  return `<filter id="tr-duotone" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="${dk[0]} ${ac[0]} ${lt[0]}"/><feFuncG type="table" tableValues="${dk[1]} ${ac[1]} ${lt[1]}"/><feFuncB type="table" tableValues="${dk[2]} ${ac[2]} ${lt[2]}"/></feComponentTransfer></filter>`
+    + `<filter id="tr-graded" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0.88" result="s"/><feFlood flood-color="${P.accent}" flood-opacity="0.16"/><feComposite in2="s" operator="in"/><feBlend in2="s" mode="soft-light" result="t"/><feComponentTransfer in="t"><feFuncR type="linear" slope="1.06" intercept="-0.02"/><feFuncG type="linear" slope="1.06" intercept="-0.02"/><feFuncB type="linear" slope="1.06" intercept="-0.02"/></feComponentTransfer></filter>`
+    + `<filter id="tr-mono" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.15" intercept="-0.06"/><feFuncG type="linear" slope="1.15" intercept="-0.06"/><feFuncB type="linear" slope="1.15" intercept="-0.06"/></feComponentTransfer></filter>`
+    + `<filter id="cutshadow" x="-20%" y="-10%" width="140%" height="130%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity="0.28"/></filter>`;
+}
 function base(ctx: Ctx, extraDefs = "") {
   const { W, H, P } = ctx;
   const glow = mix(P.bg, "#ffffff", isDark(P.bg) ? 0.12 : 0.35);
   return {
-    defs: `<defs>${FILTERS}<radialGradient id="glow" cx="0.5" cy="0.3" r="0.75"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${P.bg}"/></radialGradient>${extraDefs}</defs>`,
+    defs: `<defs>${FILTERS}${treatmentDefs(P)}<radialGradient id="glow" cx="0.5" cy="0.3" r="0.75"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="${P.bg}"/></radialGradient>${extraDefs}</defs>`,
     bg: `<rect width="${W}" height="${H}" fill="url(#glow)"/>`,
     grain: `<rect width="${W}" height="${H}" filter="url(#grain)" opacity="0.06"/>`,
   };

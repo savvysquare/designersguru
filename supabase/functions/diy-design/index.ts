@@ -10,7 +10,7 @@ import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
 import { BOOK_PRINCIPLES, libraryCatalog, playbookCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
-import { catalog, enforceBrand, setBrandPair, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
+import { catalog, enforceBrand, renderLayout, setBrandPair, type Treatment, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -183,8 +183,8 @@ async function freePaint(prompt: string, w: number, h: number, seed: number): Pr
 }
 
 /** Picture for a design: client's photo → real stock photo → Cloudflare FLUX → Pollinations. */
-async function picture(o: { art?: string | null; photo_query?: string }, composition: string, w: number, h: number, i: number) {
-  const full = `${o.art}. ${composition} High-end advertising photography, crisp detail, natural skin tones, professional lighting.`;
+async function picture(o: { art?: string | null; photo_query?: string }, composition: string, w: number, h: number, i: number, brandStyle = "") {
+  const full = `${o.art}. ${composition}${brandStyle ? ` Brand imagery style: ${brandStyle}.` : ""} High-end advertising image, crisp detail, natural skin tones, professional lighting.`;
   const stock = o.photo_query ? await stockPhoto(o.photo_query, w, h, i) : null;
   if (stock) return { uri: stock, source: "stock" };
   if (o.art) {
@@ -196,6 +196,17 @@ async function picture(o: { art?: string | null; photo_query?: string }, composi
   }
   return { uri: null, source: "none" };
 }
+
+/** Retoucher's check: finds the subject's focal point for smart cropping and rejects pictures with text, watermarks or deformities. */
+async function inspectPicture(b: Brain, uri: string, composition: string): Promise<{ ok: boolean; focus?: { x: number; y: number }; issue?: string }> {
+  try {
+    const [meta, data] = uri.split(",");
+    const mime = /data:(.*?);/.exec(meta)?.[1] || "image/jpeg";
+    const out = parseJson<{ ok: boolean; focus_x: number; focus_y: number; issue?: string }>(await think(b, "plan", "You are a photo retoucher checking a picture before it goes into a poster. Reply JSON only: {\"ok\":true|false,\"focus_x\":0-1,\"focus_y\":0-1,\"issue\":\"\"}. focus = centre of the main subject's face or key point (fractions of width/height). ok=false if the picture contains visible text/letters/watermarks/logos, deformed faces or hands, is blurry, or clearly does not fit the required composition.", [{ text: `Required composition: ${composition}` }, { media: { mime, data } }]));
+    return { ok: out.ok !== false, focus: { x: Number(out.focus_x) || 0.5, y: Number(out.focus_y) || 0.4 }, issue: out.issue };
+  } catch { return { ok: true }; }
+}
+const imgAspect = (uri: string | null) => (uri ? aspectOf(uri.split(",")[1] || "") : undefined);
 
 type Copy = { brand: string; headline: string; subline: string; details: string[]; cta: string };
 type Role = { name: string; role: "logo" | "photo" | "brand" | "reference" | "ignore" };
@@ -282,7 +293,7 @@ function aspectOf(b64data: string): number | undefined {
   return undefined;
 }
 
-type LOpt = { title: string; why: string; layout: string; pair: string; palette: Partial<Palette>; copy: LCopy; art?: string | null; photo_query?: string; use_photo?: boolean };
+type LOpt = { title: string; why: string; layout: string; pair: string; palette: Partial<Palette>; copy: LCopy; art?: string | null; photo_query?: string; use_photo?: boolean; treatment?: Treatment; composition_plan?: string; concept?: string };
 
 function layoutDirectorSystem(category: string, art: boolean) {
   const f = DIY_FORMATS[category];
@@ -333,10 +344,12 @@ PRINCIPLES (from The Non-Designer's Design Book — Contrast, Repetition, Alignm
 - contacts: kind is one of phone, whatsapp, web, email, handle, pin — only what the client gave.
 - Assets: give every attached image (img1, img2 …) a role: logo, photo (a person/product the client wants featured), brand (the client's OWN past designs, brand guide or packaging — follow their style closely), reference (someone else's design the client likes — borrow mood, never brand) or ignore.
 - IMAGERY IS ESSENTIAL: at least 3 of 4 options use a layout with artwork (only tips/FAQ/list briefs may lean on text-only layouts). "art" describes the SUBJECT ONLY — who/what, wardrobe and colours that harmonise with the palette, emotion, props, lighting, photographic or 3D style — telling the brief's story. People are Black African (Nigerian) unless the brief says otherwise. Never text, letters, logos or brand names in art. Also give "photo_query": 3–6 plain English words to find a REAL stock photo (e.g. "nigerian friends laughing phone"). If the client uploaded a photo to feature, set "use_photo": true where it fits.
+- EVERY ELEMENT FOLLOWS BRAND + INDUSTRY: pictures (subject, people, wardrobe, setting, props, lighting, photo vs illustration vs 3D), icons/stickers/shapes, palette, type and copy tone must all match the research brand profile (imagery_style, dos/donts) and the industry_playbook. E.g. a church gets reverent warm imagery, never party neon; a logistics brand shows its real trucks/riders/boxes in brand colours; a salon shows styled hair, not generic office people; food shows the actual dish type. Wardrobe and props carry the brand colours. photo_query must name the industry subject specifically (e.g. "nigerian bride braids salon", "dispatch rider lagos parcel").
+- PLAN EACH DESIGN before filling it: write composition_plan (focal point, eye path, subject placement vs text, the single standout). Then choose the picture EDIT treatment: full (natural photo), graded (colour-graded toward the palette — default for photos so they feel part of the brand), duotone (photo turned into two brand colours — bold/editorial/awareness), mono (black & white for premium/serious), framed (photo inside a rounded frame with shadow — for busy photos or webinars). Client photos that are cut-outs (transparent background) are placed whole with a floor shadow.
 - Add a short "badge" in copy when there's an offer, price, date or novelty (e.g. "20% OFF", "FREE", "NEW", "₦5,000").
 
 Reply with JSON only, exactly this shape (omit empty copy fields):
-{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","concept":"a 1–3 word name for the aesthetic idea (e.g. 'Quiet Velocity')","why":"one sentence naming the library family it evolves and the book principle that guided it (e.g. 'Evolves our object-metaphor ads; Refactoring UI hierarchy through weight')","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
+{"summary":"one sentence","brand_direction":"one or two sentences","brand_colors":["#RRGGBB"],"assets":[{"name":"img1","role":"logo|photo|brand|reference|ignore"}],"options":[{"title":"2–4 words","concept":"a 1–3 word name for the aesthetic idea (e.g. 'Quiet Velocity')","why":"one sentence naming the library family it evolves and the book principle that guided it (e.g. 'Evolves our object-metaphor ads; Refactoring UI hierarchy through weight')","layout":"id","pair":"id","palette":{"bg":"#RRGGBB","surface":"#RRGGBB","ink":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB"},"copy":{"brand":"","kicker":"","headline":"","subline":"","bullets":[""],"cta":"","contacts":[{"kind":"phone","text":""}],"date":"","time":"","venue":"","name":"","role":"","number":"","tag":"","badge":""},"composition_plan":"focal point, eye path (where the eye lands 1st, 2nd, 3rd), where the subject sits vs the text, and the one standout element","treatment":"full|graded|duotone|mono|framed","art":"subject prompt or null","photo_query":"3–6 words","use_photo":false}]}`;
 }
 
 function designerSystem(category: string) {
@@ -428,8 +441,8 @@ function isPublicUrl(raw: string) {
 }
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-type InFile = { url: string; name: string; type: string; colors?: string[] };
-type Img = { name: string; mime: string; data: string; colors?: string[] };
+type InFile = { url: string; name: string; type: string; colors?: string[]; cutout?: boolean };
+type Img = { name: string; mime: string; data: string; colors?: string[]; cutout?: boolean };
 
 async function fetchMedia(url: string, max = 9_000_000) {
   const r = await fetchWithTimeout(url, 12000);
@@ -540,7 +553,7 @@ serve(async (req) => {
     const uploadPrefix = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/diy/uploads/`;
     const files: InFile[] = (Array.isArray(body.files) ? body.files : [])
       .filter((f: InFile) => f && typeof f.url === "string" && f.url.startsWith(uploadPrefix))
-      .slice(0, 12).map((f: InFile) => ({ url: f.url, name: clip(f.name, 120) || "file", type: clip(f.type, 80), colors: Array.isArray(f.colors) ? f.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [] }));
+      .slice(0, 12).map((f: InFile) => ({ url: f.url, name: clip(f.name, 120) || "file", type: clip(f.type, 80), colors: Array.isArray(f.colors) ? f.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [], cutout: !!f.cutout }));
     const variationOf = body.variationOf && typeof body.variationOf === "object" ? { title: clip(body.variationOf.title, 60), spec: clip(body.variationOf.spec, 6000), art: clip(body.variationOf.art, 1500) } : null;
     if (!variationOf && !text && !files.length) return json({ error: "Drop in a few words, a link or a file so we know what to design." }, 400);
 
@@ -561,7 +574,7 @@ serve(async (req) => {
       Promise.all(links.map(readLink)),
     ]);
     const imgs: Img[] = [];
-    imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors }); });
+    imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors, cutout: imgFiles[k]?.cutout }); });
     for (const l of linkResults) {
       if (l.logo && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.logo, colors: l.colors });
       if (l.image && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
@@ -581,7 +594,7 @@ serve(async (req) => {
     let research: Record<string, unknown> | null = null;
     const briefParts = (): Part[] => {
       const parts: Part[] = [{ text: `The client wants a ${format.label}. Everything they dropped in:\n\n"""\n${text || "(no text — work from the files)"}\n"""\n\n${imgs.length ? `Images attached, in order: ${imgs.map((i) => i.name).join(", ")}.` : "No images attached."}` }];
-      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
+      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.cutout ? " (background already removed — a clean cut-out)" : ""}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
       for (const d of docParts) if (d) parts.push(d);
       for (const l of linkResults) if (l.text) parts.push({ text: l.text });
       for (const pdf of linkPdfs.slice(0, 2)) parts.push({ media: { mime: "application/pdf", data: pdf } });
@@ -631,6 +644,8 @@ Reply with JSON only:
 - Is EVERY option fully on-brand (brand colours only + neutrals, brand type feel, brand tone of voice, brand imagery style per brand_direction)? Anything off-brand must be corrected.
 - Do palettes follow 60/30/10 with strong text contrast?
 - Does each art prompt describe a vivid, specific, on-brief subject (not generic stock), with matching wardrobe/colours?
+- Do the pictures, icons and props match the brand's imagery style AND the industry (real subjects of this business, wardrobe/props in brand colours)?
+- Does each option have a clear composition_plan and a fitting picture treatment?
 - Does each option have only ONE standout element (Von Restorff) and at most two font weights?
 - Does each option have a named concept and a subtle, clever idea (not just a template)? Any AI tells (purple gradients, glows, emoji labels, shouty caps, generic blobs)? Remove them.
 - Are only valid layout ids for this format used? (${layoutsForFormat(category).map((l) => l.id).join(", ")})`, [{ text: `BRIEF:
@@ -655,6 +670,7 @@ ${JSON.stringify(planned)}` }]));
       const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
       const logoUri = logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null;
       const photoUri = photoImg ? `data:${photoImg.mime};base64,${photoImg.data}` : null;
+      const photoCutout = !!photoImg?.cutout;
       const allowed = layoutsForFormat(category);
       copyOut = opts[0]?.copy || null;
       brandColorsOut = brandColors;
@@ -681,11 +697,25 @@ ${JSON.stringify(planned)}` }]));
         const composition = layout.art(P.bg);
         const usePhoto = !!(o.use_photo && photoUri);
         const [pic] = await Promise.all([
-          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(o, composition, format.w, format.h, i) : Promise.resolve({ uri: null, source: "none" }),
+          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(o, composition, format.w, format.h, i, [(research?.brand as { imagery_style?: string } | undefined)?.imagery_style, research?.industry ? `industry: ${research.industry}` : ""].filter(Boolean).join("; ")) : Promise.resolve({ uri: null, source: "none" }),
           ensureFonts(pair, layout.id),
         ]);
-        const artUri = pic.uri;
-        const svg0 = layout.render({ W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null });
+        let artUri = pic.uri;
+        // Retouch pass: check the picture and find its focal point; repaint once if it has text/watermarks/defects.
+        let focus: { x: number; y: number } | undefined;
+        if (artUri && pic.source !== "client" && Date.now() - t0 < 85_000) {
+          let chk = await inspectPicture(brain, artUri, composition || "");
+          if (!chk.ok && o.art) {
+            const again = await freePaint(`${o.art}. ${composition} High-end advertising photography, crisp detail, natural skin tones.`, format.w, format.h, Math.floor(Math.random() * 1e6));
+            if (again) { artUri = again; chk = await inspectPicture(brain, again, composition || ""); }
+          }
+          focus = chk.focus;
+        } else if (artUri && pic.source === "client" && !photoCutout) {
+          focus = (await inspectPicture(brain, artUri, "any")).focus;
+        }
+        const treatment: Treatment = (["full", "graded", "duotone", "mono", "framed"] as Treatment[]).includes(o.treatment as Treatment) ? o.treatment as Treatment : "graded";
+        const svg0 = renderLayout(layout, { W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null,
+          treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null });
         const svg = await finalise(svg0, {});
         const path = `diy/results/${day}/${id}/${i + 1}.svg`;
         const { error } = await db.storage.from(BUCKET).upload(path, new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
