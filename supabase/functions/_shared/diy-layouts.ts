@@ -750,12 +750,12 @@ export const LAYOUTS: Layout[] = [
       } else if (web || copy.cta) {
         // Tall story: a dark pill with the address and an arrow, like the house story format.
         const label = (web?.text || copy.cta || "").replace(/^https?:\/\/(www\.)?/i, "");
-        const ph2 = W * 0.13, pl = pill(ctx, label, m, H * 0.83, ph2, dark, readable(dark, "#ffffff"), { arrow: true });
+        const ph2 = W * 0.13, pl = pill(ctx, label, m, H * 0.72, ph2, dark, readable(dark, "#ffffff"), { arrow: true });
         foot += pl.svg.replace(/(<g transform="[^"]+"[^>]*stroke=")[^"]+/, `$1${readable(dark, P.accent, true)}`);
       }
       const b = base(ctx, `<linearGradient id="paper" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${P.bg}"/></linearGradient>` + grad("fadeL", P.bg, "lr", [[0, 1], [1, 0]]) + grad("fadeT", P.bg, "tb", [[0, 1], [1, 0]]));
       return wrap(ctx, b.defs + `<rect width="${W}" height="${H}" fill="url(#paper)"/>` + b.grain + person
-        + logo(ctx, m, H * (tall ? 0.1 : 0.05), wide ? H * 0.09 : W * 0.07, "start", P.bg) + head + kk.svg + col + foot);
+        + logo(ctx, m, H * (tall ? 0.135 : 0.05), wide ? H * 0.09 : W * 0.07, "start", P.bg) + head + kk.svg + col + foot);
     },
   },
   {

@@ -13,6 +13,7 @@ import { DIY_FONTS, DIY_FORMATS, DIY_STYLES as ALL_STYLES } from "../_shared/diy
 const LOUD = new Set(["neo-brutal", "tactile-collage", "gummy-3d", "dark-neon", "riso", "doodle", "brutalist", "retro", "dithered"]);
 const DIY_STYLES = ALL_STYLES.filter((x) => !LOUD.has(x.id));
 import { WANT } from "../_shared/diy-layouts.ts";
+import { CRAFT_RULES, FORMAT_RULES, MARKETING_RULES, STRATEGY_FIELDS, STRATEGY_QA, WORD_BUDGET } from "../_shared/diy-strategy.ts";
 import { BOOK_PRINCIPLES, libraryCatalog, playbookCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
 import { catalog, enforceBrand, renderLayout, setBrandPair, type Treatment, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
@@ -423,6 +424,13 @@ PROCESS
 BRAND DIRECTION IS SACRED: from everything supplied, write "brand_direction": one or two sentences capturing the brand's colours, type feel (e.g. rounded friendly sans, elegant serif, condensed bold), imagery style, tone of voice and formality. Every option follows it. Pick the type pair closest to the brand's own fonts and use it in all options unless the brand clearly uses two styles. Write copy in the brand's tone (formal, playful, faith-based, street, luxury …) and in the language/mix the client uses.
 BRAND COLOURS ARE SACRED: if the client has brand colours (from their logo — main colours are listed next to each image — or stated in the brief by name or hex), EVERY option must be built only from those brand colours plus neutrals (white, off-white, greys, near-black). Use house palettes only for structure ideas, re-coloured with the brand colours. Return them as "brand_colors": ["#RRGGBB", …] (empty if the client has none). Without brand colours, choose a house palette that suits the industry.
 
+${MARKETING_RULES}
+
+${CRAFT_RULES}
+
+${FORMAT_RULES}
+This design is a ${category}: stay within its word budget of about ${WORD_BUDGET[category] || 30} words (excluding logo and contacts). FOLLOW the strategist's "strategy" in the research notes exactly — its mode, awareness level, single-minded message, language plan, trust signals and offer tactic decide every option's headline, copy weight and imagery. Options vary execution, never the strategy.
+
 THE ORIGINAL MESSAGE IS SACRED: the client's own words are the message. Keep their headline idea, claims, offer and wording; tighten and polish them, never replace them with a different message, never add corporate jargon or claims they did not make. If the brief or their own designs already have a line (e.g. "No long story. Find work. Call workman."), USE IT as written. Write in the language mix they use (English, Pidgin, Yoruba lines etc.) for the audience they actually serve (e.g. artisans and everyday workers, not "corporate professionals", if that is who the site serves).
 LINKS AND WEBSITES: when the client gives a website or social link, it is their brand source of truth — read the notes from it: logo (use it), brand colours (use them exactly), fonts, headings and their tone, who the service is for, what it offers. Base the copy on what the site actually says. Never contradict it.
 THEIR OWN PAST DESIGNS ARE THE STANDARD TO MATCH AND BEAT: if images look like the client's own designs (their logo on them), mark them role "brand" and copy their system — layout habits, type weights, colour proportions, photo style, footer, QR — then make each option a sharper, cleaner evolution of it.
@@ -768,11 +776,14 @@ serve(async (req) => {
     // ===== Research: a strategist reads EVERYTHING first and writes a brand profile the art director must follow =====
     if (!variationOf) {
       try {
-        research = parseJson<Record<string, unknown>>(await think(brain, "plan", `You are a brand strategist and researcher at Guru Designers. Study EVERYTHING the client supplied — their words, every image (read all text in images, logos, packaging, past flyers), documents and the web pages from their links, INCLUDING the website screenshots (read every section, service, price, testimonial and the app UI), inner pages, case studies and work samples — and write a precise brief for our art director. Extract facts exactly; never invent. Decide the industry/category and what works for it using this playbook:
+        research = parseJson<Record<string, unknown>>(await think(brain, "plan", `You are a brand strategist and researcher at Guru Designers. Study EVERYTHING the client supplied — their words, every image (read all text in images, logos, packaging, past flyers), documents and the web pages from their links, INCLUDING the website screenshots (read every section, service, price, testimonial and the app UI), inner pages, case studies and work samples — and write a precise brief for our art director. Extract facts exactly; never invent. Then think like a senior marketing strategist: decide the objective, the mode (brand vs activation), the audience and their awareness level, the buying situation, the ONE message, the proof, the brand's distinctive assets, the tone and language plan, using these rules:
+${MARKETING_RULES}
+
+Decide the industry/category and what works for it using this playbook:
 ${playbookCatalog()}
 
 Reply with JSON only:
-{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":["exact font names used by the brand, from their site/brand guide, or the closest Google Fonts match to the lettering in their logo and past designs; headline font first"],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","site_findings":"what the website/app shows: services, sections, case studies, samples, proof, the exact lines it uses","best_assets":["img names worth featuring (logo, client photos, website samples) and why"],"language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
+{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":["exact font names used by the brand, from their site/brand guide, or the closest Google Fonts match to the lettering in their logo and past designs; headline font first"],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","site_findings":"what the website/app shows: services, sections, case studies, samples, proof, the exact lines it uses","best_assets":["img names worth featuring (logo, client photos, website samples) and why"],${STRATEGY_FIELDS},"language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
       } catch (e) { console.error("research skipped", e); }
     }
 
@@ -804,6 +815,7 @@ Reply with JSON only:
 - Does every option clearly serve the summary's one message and one action? Is each headline specific, emotional and under 7 words (no clichés)?
 - Are ALL facts (names, prices, dates, phones, handles, addresses) exactly as in the brief, and nothing invented?
 - Is the client's ORIGINAL message kept — their own lines, claims and language mix (Pidgin/Yoruba lines included), for the audience they really serve? If any option drifted (new claims, corporate jargon, a different audience), restore the client's message.
+${STRATEGY_QA}
 - Did the plan use what the website says (logo, exact brand colours, the services and wording on the site)? Where a client photo exists, do at least 3 options use it (use_photo true), with billboard_cutout among them?
 - Do the 4 options truly differ in personality (clear / bold / elegant / playful), layout, palette and type pair?
 - Is EVERY option fully on-brand (brand colours only + neutrals, brand type feel, brand tone of voice, brand imagery style per brand_direction)? Anything off-brand must be corrected.
@@ -901,6 +913,15 @@ ${JSON.stringify(planned)}` }]));
           focus = chk.focus;
           mirror = decideMirror(chk);
         }
+        // Word budget: trim the least important copy first (subline, then extra bullets, then kicker) — never the headline, facts or CTA.
+        const budget = WORD_BUDGET[category] || 30;
+        const wc = (c: LCopy) => [c?.headline, c?.subline, c?.kicker, c?.cta, ...(c?.bullets || [])].filter(Boolean).join(" ").split(/\s+/).filter(Boolean).length;
+        let cp = { ...(o.copy || {}) } as LCopy;
+        if (wc(cp) > budget && cp.subline && (cp.bullets?.length || 0) > 0) cp = { ...cp, subline: "" };
+        while (wc(cp) > budget && (cp.bullets?.length || 0) > 2) cp = { ...cp, bullets: cp.bullets!.slice(0, -1) };
+        if (wc(cp) > budget && cp.subline) cp = { ...cp, subline: "" };
+        if (wc(cp) > budget && cp.kicker && layout.id !== "billboard_cutout") cp = { ...cp, kicker: "" };
+        o = { ...o, copy: cp };
         const treatment: Treatment = (["full", "graded", "duotone", "mono", "framed"] as Treatment[]).includes(o.treatment as Treatment) ? o.treatment as Treatment : "graded";
         const svg0 = renderLayout(layout, { W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null,
           treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null, qr, mirror });
