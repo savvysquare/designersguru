@@ -161,6 +161,35 @@ function sticker(ctx: Ctx, cx: number, cy: number, r: number) {
   const body = text(ctx, t, { x: 0, y: -r * 0.42, w: r * 1.45, size: r * 0.42, min: r * 0.18, lines: 2, role: "d", color: fg, anchor: "middle", lh: 0.95 });
   return `<g transform="translate(${n(cx)} ${n(cy)}) rotate(-10)" filter="url(#soft)"><circle r="${n(r)}" fill="${bg}"/><circle r="${n(r * 0.86)}" fill="none" stroke="${fg}" stroke-width="${n(r * 0.025)}" stroke-dasharray="${n(r * 0.06)} ${n(r * 0.05)}" opacity="0.7"/><g transform="translate(0 ${n(-(body.h || 0) / 2 + r * 0.42)})">${body.svg}</g></g>`;
 }
+/** Seeded generative art (after Anthropic's algorithmic-art skill): free, unique-per-design pattern in the palette, never random clutter. */
+function rng(seed: number) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+const seedOf = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+export function genArt(ctx: Ctx, area: { x: number; y: number; w: number; h: number }, kind?: "flow" | "rings" | "dots") {
+  const r = rng(seedOf(ctx.copy.headline + ctx.P.bg));
+  const k = kind || (["flow", "rings", "dots"] as const)[Math.floor(r() * 3)];
+  const c1 = ctx.P.accent, c2 = mix(ctx.P.bg, ctx.P.ink, 0.12);
+  let out = "";
+  if (k === "flow") {
+    for (let i = 0; i < 22; i++) {
+      let x = area.x, y = area.y + area.h * (i / 22), d = `M${n(x)} ${n(y)}`;
+      const amp = area.h * (0.03 + r() * 0.05), ph = r() * 6.28, f = 1.5 + r() * 1.5;
+      for (let j = 1; j <= 24; j++) { x = area.x + area.w * j / 24; d += ` L${n(x)} ${n(y + Math.sin(ph + j / 24 * f * 6.28) * amp)}`; }
+      out += `<path d="${d}" fill="none" stroke="${i % 6 === 0 ? c1 : c2}" stroke-width="${i % 6 === 0 ? 3 : 1.5}" opacity="${i % 6 === 0 ? 0.9 : 0.7}"/>`;
+    }
+  } else if (k === "rings") {
+    const cx = area.x + area.w * (0.55 + r() * 0.3), cy = area.y + area.h * (0.4 + r() * 0.3);
+    for (let i = 1; i <= 14; i++) out += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(i * Math.max(area.w, area.h) * 0.045)}" fill="none" stroke="${i === 5 ? c1 : c2}" stroke-width="${i === 5 ? 4 : 1.5}"/>`;
+  } else {
+    const step = Math.max(area.w, area.h) / 26;
+    for (let yy = area.y + step / 2; yy < area.y + area.h; yy += step) for (let xx = area.x + step / 2; xx < area.x + area.w; xx += step) {
+      const v = (Math.sin(xx * 0.004 + r() * 0.2) + Math.cos(yy * 0.005)) / 2;
+      out += `<circle cx="${n(xx)}" cy="${n(yy)}" r="${n(step * (0.08 + 0.18 * (v + 1) / 2))}" fill="${c2}"/>`;
+    }
+    const hx = area.x + area.w * (0.6 + r() * 0.3), hy = area.y + area.h * (0.2 + r() * 0.6);
+    out += `<circle cx="${n(hx)}" cy="${n(hy)}" r="${n(step * 0.9)}" fill="${c1}"/>`;
+  }
+  return `<g clip-path="none">${out}</g>`;
+}
 const art = (href: string | null | undefined, x: number, y: number, w: number, h: number, clip?: string) =>
   href ? `<image href="${href}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"${clip ? ` clip-path="url(#${clip})"` : ""}/>` : "";
 const grad = (id: string, c: string, dir: "lr" | "rl" | "tb" | "bt", stops: [number, number][]) => {
@@ -364,7 +393,7 @@ export const LAYOUTS: Layout[] = [
           + (rest ? text(ctx, rest, { x: m + nw + W * 0.04, y: ry + rowH * 0.52, w: W * 0.58, size: W * 0.023, lines: 2, color: readable(P.bg, mix(P.ink, P.bg, 0.4)) }).svg : "");
       }).join("");
       const cta = copy.cta ? pill(ctx, copy.cta, m, H * 0.89, W * 0.07, dark, readable(dark, "#ffffff"), { arrow: true }).svg : "";
-      return wrap(ctx, b.defs + b.bg + b.grain + `<circle cx="${W}" cy="${H}" r="${n(W * 0.16)}" fill="${dark}"/><circle cx="${W}" cy="${H}" r="${n(W * 0.2)}" fill="none" stroke="${P.accent}" stroke-width="2"/>`
+      return wrap(ctx, b.defs + b.bg + `<g opacity="0.5">${genArt(ctx, { x: W * 0.55, y: 0, w: W * 0.45, h: H * 0.22 }, "dots")}</g>` + b.grain + `<circle cx="${W}" cy="${H}" r="${n(W * 0.16)}" fill="${dark}"/><circle cx="${W}" cy="${H}" r="${n(W * 0.2)}" fill="none" stroke="${P.accent}" stroke-width="2"/>`
         + logo(ctx, W - m, H * 0.045, W * 0.06, "end", P.bg) + k + hl.svg + sl.svg + rows + cta);
     },
   },
@@ -395,7 +424,7 @@ export const LAYOUTS: Layout[] = [
       y += sl.h + H * 0.035;
       const ph = wide ? H * 0.08 : W * 0.075;
       const cta = copy.cta ? `<rect x="${n(m + 6)}" y="${n(y + 6)}" width="${n(pill(ctx, copy.cta, 0, 0, ph, "#000", "#000", { arrow: true }).w)}" height="${n(ph)}" rx="${n(ph * 0.3)}" fill="${ink}"/>` + pill(ctx, copy.cta, m, y, ph, P.accent, readable(P.accent, "#111111"), { arrow: true, r: ph * 0.3 }).svg : "";
-      return wrap(ctx, b.defs + b.bg + b.grain + logo(ctx, W - m * 0.75, H * 0.05, wide ? H * 0.08 : W * 0.06, "end", P.bg)
+      return wrap(ctx, b.defs + b.bg + genArt(ctx, wide ? { x: W * 0.55, y: 0, w: W * 0.45, h: H } : { x: 0, y: H * 0.72, w: W, h: H * 0.28 }) + b.grain + logo(ctx, W - m * 0.75, H * 0.05, wide ? H * 0.08 : W * 0.06, "end", P.bg)
         + hi + hl.svg + sl.svg + cta + contactsRow(ctx, m * 0.6, H - (wide ? H * 0.06 : W * 0.06), W - m * 1.2, wide ? H * 0.032 : W * 0.026, ink, ink));
     },
   },
