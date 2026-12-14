@@ -8,7 +8,7 @@ import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
-import { BOOK_PRINCIPLES, libraryCatalog } from "../_shared/diy-library.ts";
+import { BOOK_PRINCIPLES, libraryCatalog, playbookCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
 import { catalog, enforceBrand, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
@@ -296,7 +296,7 @@ HOUSE PALETTES (from our best work — use one, or adapt it to the client's bran
 ${paletteCatalog()}
 
 PROCESS
-1. Analyse the brief: the goal, who it's for, the ONE action people should take, the facts that must appear, brand personality, and anything learned from the uploads. Write this as "summary".
+1. Read the RESEARCH NOTES first — they are your verified brand and industry profile; follow its brand, tone, industry_playbook and must_include exactly. Then analyse the brief: the goal, who it's for, the ONE action people should take, the facts that must appear, brand personality, and anything learned from the uploads. Write this as "summary".
 2. Make exactly 4 options. If the client has a brand (logo, brand colours, brand guide, their own past designs, website or social pages), ALL 4 must stay fully on-brand: brand colours only, the brand's type feel, tone of voice, imagery style and level of formality. Then the options differ only in composition, intensity and layout — never by leaving the brand. Without a brand, they differ on personality:
    • Option 1 — Clear & confident (minimal/functional): the safest, most on-brief design. Strongest clarity.
    • Option 2 — Bold & expressive: loud type, big colour, energy. If the client uploaded their own past designs, this option continues THAT exact style most closely; say what you kept in "why".
@@ -446,18 +446,44 @@ function siteColors(html: string): string[] {
   return [...new Set([...(theme ? [theme.toUpperCase()] : []), ...[...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0])])].slice(0, 3);
 }
 
-async function readLink(url: string): Promise<{ text?: string; image?: { mime: string; data: string }; colors?: string[] }> {
+type LinkResult = { text?: string; image?: { mime: string; data: string }; colors?: string[]; fonts?: string[]; logo?: { mime: string; data: string } };
+const metaContent = (html: string, key: string) => new RegExp(`<meta[^>]+(?:name|property)=["']${key}["'][^>]+content=["']([^"']*)`, "i").exec(html)?.[1] || new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:name|property)=["']${key}["']`, "i").exec(html)?.[1] || "";
+const absUrl = (u: string, base: string) => { try { return new URL(u, base).href; } catch { return ""; } };
+async function smallImage(url: string, max = 2_500_000) {
+  if (!url || !isPublicUrl(url)) return undefined;
+  try { const r = await fetchWithTimeout(url, 8000); const t = (r.headers.get("content-type") || "").split(";")[0]; if (!r.ok || !IMAGE_TYPES.includes(t)) return undefined; const by = new Uint8Array(await r.arrayBuffer()); return by.length > max || by.length < 400 ? undefined : { mime: t, data: b64(by.buffer) }; } catch { return undefined; }
+}
+/** Deep read of a web page: copy (title, description, headings, body), brand colours, brand fonts, logo/icon and hero image. */
+async function readLink(url: string): Promise<LinkResult> {
   if (!isPublicUrl(url)) return { text: `Link ${url}: not a public web address.` };
   try {
-    const r = await fetchWithTimeout(url);
+    const r = await fetchWithTimeout(url, 10000);
     if (!r.ok) return { text: `Link ${url}: could not be opened (${r.status}).` };
     const type = (r.headers.get("content-type") || "").split(";")[0].trim();
     if (IMAGE_TYPES.includes(type)) {
       const bytes = new Uint8Array(await r.arrayBuffer());
       return bytes.length > 4_500_000 ? { text: `Link ${url}: image too large to use.` } : { image: { mime: type, data: b64(bytes.buffer) } };
     }
-    if (type.includes("html") || type.startsWith("text/")) { const html = await r.text(); const colors = siteColors(html); return { text: `From the link ${url}${colors.length ? ` (brand colours used on the page: ${colors.join(", ")})` : ""}:\n${htmlToText(html)}`, colors }; }
-    return { text: `Link ${url}: (${type || "unknown"} file, not readable)` };
+    if (type === "application/pdf") { const by = new Uint8Array(await r.arrayBuffer()); return by.length < 9_000_000 ? { text: `PDF from ${url} (attached below).`, image: undefined, logo: undefined, colors: [], fonts: [], ...{ pdf: b64(by.buffer) } } as LinkResult : { text: `Link ${url}: PDF too large.` }; }
+    if (!(type.includes("html") || type.startsWith("text/"))) return { text: `Link ${url}: (${type || "unknown"} file, not readable)` };
+    const html = (await r.text()).slice(0, 1_500_000);
+    const colors = siteColors(html);
+    const fonts = [...new Set([...html.matchAll(/fonts\.googleapis\.com\/css2?\?family=([^"'&>]+)/gi)].flatMap((m) => decodeURIComponent(m[1]).split("|").map((f) => f.split(":")[0].replace(/\+/g, " "))).concat([...html.matchAll(/font-family:\s*["']?([A-Z][\w ]+?)["']?[,;]/g)].map((m) => m[1].trim())))].filter((f) => !/^(inherit|sans|serif|system|Arial|Helvetica|Times|-apple)/i.test(f)).slice(0, 4);
+    const ogImage = absUrl(metaContent(html, "og:image") || metaContent(html, "twitter:image"), url);
+    const iconHref = /<link[^>]+rel=["'][^"']*(apple-touch-icon|icon)[^"']*["'][^>]*href=["']([^"']+)/i.exec(html)?.[2] || "";
+    const logoHref = /<img[^>]+(?:class|id|alt)=["'][^"']*logo[^"']*["'][^>]*src=["']([^"']+\.(?:png|jpe?g|webp))/i.exec(html)?.[1] || "";
+    const [hero, logo] = await Promise.all([smallImage(ogImage), smallImage(absUrl(logoHref || iconHref, url), 1_200_000)]);
+    const heads = [...html.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 12);
+    const socials = [...new Set([...html.matchAll(/https?:\/\/(?:www\.)?(instagram|facebook|x|twitter|tiktok|linkedin|youtube)\.com\/[A-Za-z0-9_.\-/]+/gi)].map((m) => m[0]))].slice(0, 6);
+    const site = metaContent(html, "og:site_name");
+    return {
+      text: `From the link ${url}${site ? ` (${site})` : ""}:
+Brand colours on the page: ${colors.join(", ") || "unknown"}. Brand fonts on the page: ${fonts.join(", ") || "unknown"}.
+Headings: ${heads.join(" | ") || "—"}
+Social profiles: ${socials.join(", ") || "—"}
+${htmlToText(html)}`,
+      colors, fonts, image: hero, logo,
+    };
   } catch { return { text: `Link ${url}: could not be opened.` }; }
 }
 
@@ -514,7 +540,7 @@ serve(async (req) => {
     // Gather everything the client dropped in.
     const imgFiles = files.filter((f) => IMAGE_TYPES.includes(f.type)).slice(0, 6);
     const docFiles = files.filter((f) => !f.type.startsWith("image/")).slice(0, 4);
-    const links = variationOf ? [] : [...new Set((text.match(/https?:\/\/[^\s<>"')\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, "")))].slice(0, 3);
+    const links = variationOf ? [] : [...new Set((text.match(/https?:\/\/[^\s<>"')\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, "")))].slice(0, 5);
     const [imgData, docParts, linkResults] = await Promise.all([
       Promise.all(imgFiles.map((f) => fetchMedia(f.url, 5_000_000).catch(() => null))),
       Promise.all(docFiles.map(readDoc)),
@@ -522,10 +548,13 @@ serve(async (req) => {
     ]);
     const imgs: Img[] = [];
     imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors }); });
-    for (const l of linkResults) if (l.image && imgs.length < 8) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
+    for (const l of linkResults) {
+      if (l.logo && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.logo, colors: l.colors });
+      if (l.image && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
+    }
+    const linkPdfs = linkResults.map((l) => (l as { pdf?: string }).pdf).filter(Boolean) as string[];
     const art = true; // pictures always available (stock / FLUX / Pollinations fallback)
 
-    const t0 = Date.now();
     const id = crypto.randomUUID();
     let roles: Role[] = [];
     let copyOut: unknown = null;
@@ -533,13 +562,28 @@ serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     let results: PromiseSettledResult<any>[];
 
+    const t0 = Date.now();
+    let research: Record<string, unknown> | null = null;
     const briefParts = (): Part[] => {
       const parts: Part[] = [{ text: `The client wants a ${format.label}. Everything they dropped in:\n\n"""\n${text || "(no text — work from the files)"}\n"""\n\n${imgs.length ? `Images attached, in order: ${imgs.map((i) => i.name).join(", ")}.` : "No images attached."}` }];
       imgs.forEach((i) => { parts.push({ text: `${i.name}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
       for (const d of docParts) if (d) parts.push(d);
       for (const l of linkResults) if (l.text) parts.push({ text: l.text });
+      for (const pdf of linkPdfs.slice(0, 2)) parts.push({ media: { mime: "application/pdf", data: pdf } });
+      if (research) parts.push({ text: `RESEARCH NOTES (from our strategist, verified against everything above):\n${JSON.stringify(research)}` });
       return parts;
     };
+
+    // ===== Research: a strategist reads EVERYTHING first and writes a brand profile the art director must follow =====
+    if (!variationOf) {
+      try {
+        research = parseJson<Record<string, unknown>>(await think(brain, "plan", `You are a brand strategist and researcher at Guru Designers. Study EVERYTHING the client supplied — their words, every image (read all text in images, logos, packaging, past flyers), documents and the web pages from their links — and write a precise brief for our art director. Extract facts exactly; never invent. Decide the industry/category and what works for it using this playbook:
+${playbookCatalog()}
+
+Reply with JSON only:
+{"brand_name":"","industry":"one of the playbook keys or closest","what_they_offer":"","audience":"","goal":"the ONE thing this design must achieve","key_message":"","must_include":{"names":[],"prices":[],"dates_times":[],"venue":"","phones":[],"handles":[],"websites":[],"other_facts":[]},"brand":{"has_brand":true,"colors":["#RRGGBB"],"fonts_seen":[],"type_feel":"","tone_of_voice":"","imagery_style":"","dos":[],"donts":[]},"own_designs_style":"style of the client's own past designs if any","references_mood":"mood of designs they like (not theirs)","language":"English / Pidgin / Yoruba mix etc.","industry_playbook":"the playbook advice that applies, adapted to this brand","risks":"anything ambiguous or missing"}`, briefParts()));
+      } catch (e) { console.error("research skipped", e); }
+    }
 
     if (category !== "logo") {
       // ===== Layout system: the AI picks and fills professional layouts; we render them exactly =====
@@ -564,7 +608,7 @@ serve(async (req) => {
         if (!planned?.options?.length) throw new Error("art director returned no options");
         // Self-review: a second look by the art director against the checklist (catches weak copy, clashing colours, sameness).
         let finalPlan = planned;
-        if (Date.now() - t0 < 45_000) try {
+        if (Date.now() - t0 < 60_000) try {
           const critique = parseJson<typeof planned>(await think(brain, "plan", `You are the creative director reviewing your team's plan before it goes to a paying client. Fix anything weak and return the improved plan in the SAME JSON shape (all fields). Checklist:
 - Does every option clearly serve the summary's one message and one action? Is each headline specific, emotional and under 7 words (no clichés)?
 - Are ALL facts (names, prices, dates, phones, handles, addresses) exactly as in the brief, and nothing invented?
@@ -591,7 +635,8 @@ ${JSON.stringify(planned)}` }]));
       const textHex = (text.match(/#[0-9a-fA-F]{6}\b/g) || []);
       const linkColors = linkResults.flatMap((l) => l.colors || []);
       const ownDesigns = imgs.filter((i) => roles.some((r) => r.name === i.name && r.role === "brand")).flatMap((i) => (i.colors || []).slice(0, 2));
-      const brandColors: string[] = variationOf ? (Array.isArray(body.brandColors) ? body.brandColors : []) : [...(logoImg?.colors || []), ...textHex, ...(Array.isArray(plannedBrand) ? plannedBrand : []), ...linkColors, ...ownDesigns].slice(0, 6);
+      const researchColors = ((research?.brand as { colors?: string[] } | undefined)?.colors || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+      const brandColors: string[] = variationOf ? (Array.isArray(body.brandColors) ? body.brandColors : []) : [...(logoImg?.colors || []), ...textHex, ...researchColors, ...(Array.isArray(plannedBrand) ? plannedBrand : []), ...linkColors, ...ownDesigns].slice(0, 6);
       const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
       const logoUri = logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null;
       const photoUri = photoImg ? `data:${photoImg.mime};base64,${photoImg.data}` : null;
@@ -655,13 +700,13 @@ ${JSON.stringify(planned)}` }]));
       throw reason?.reason instanceof EngineError ? reason.reason : new Error("no designs");
     }
 
-    const manifest = { id, at: new Date().toISOString(), brain: brain.kind, art, category, text, files, links, roles, copy: copyOut, options: options.map(({ spec: _s, ...o }) => o) };
+    const manifest = { id, at: new Date().toISOString(), research, brain: brain.kind, art, category, text, files, links, roles, copy: copyOut, options: options.map(({ spec: _s, ...o }) => o) };
     await Promise.all([
       db.storage.from(BUCKET).upload(`diy/jobs/${day}/${id}.json`, new Blob([JSON.stringify(manifest)], { type: "application/json" }), { upsert: true }),
       db.storage.from(BUCKET).upload(`diy/usage/${day}/${who}-${id}.txt`, new Blob(["1"]), { upsert: true }),
     ]);
 
-    return json({ id, copy: copyOut, roles, brandColors: brandColorsOut, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
+    return json({ id, copy: copyOut, roles, brandColors: brandColorsOut, research: research ? { industry: research.industry, brand_name: research.brand_name, goal: research.goal } : null, options, remaining: Math.max(0, DAILY_LIMIT - (used?.length || 0) - 1) });
   } catch (e) {
     console.error("diy-design", e);
     const code = e instanceof EngineError ? e.code : "other";

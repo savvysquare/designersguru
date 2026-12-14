@@ -50,3 +50,23 @@ export const BOOK_PRINCIPLES = `- The Vignelli Canon: discipline over style; a g
 - Design critique (Anthropic design plugin): every design must pass usability (one clear action), visual hierarchy, accessibility and consistency.`;
 
 export const libraryCatalog = () => LIBRARY.map((f) => `- ${f.name}: ${f.signature}. Best for ${f.bestFor}. → layouts: ${f.layouts.join(", ")}`).join("\n");
+
+/** Industry / category playbooks: what works for each kind of business (from the reference library + Nigerian market experience). */
+export const INDUSTRY_PLAYBOOK: Record<string, string> = {
+  "faith / church / mosque": "reverent but modern; topic-title layouts with a giant condensed word, speaker cut-out, event card with date|venue|time; warm light, deep purple/royal blue/gold or the ministry colours; scripture or theme as kicker; never flashy discount stickers.",
+  "food / restaurant / drinks": "appetite first: hero dish or smiling customers on one saturated colour (red, yellow, orange), big price badge, short cheeky headline, order/WhatsApp CTA; bold sans; retro or cut-out-hero families.",
+  "fashion / beauty / salon": "editorial elegance: magazine or minimal-photo families, model portrait, lots of space, serif or refined sans, muted luxury or the brand's signature colour; prices as small badges; handle prominent.",
+  "education / school / training": "trust and outcomes: webinar, editorial-list, event-card, myth-fact; real students/tutors, checklists, dates, 'Register now'; clean blue/green/amber palettes; logo and accreditation visible.",
+  "logistics / delivery / transport": "speed and reliability metaphors (before/after, calendar, road, object-metaphor), trucks/riders/boxes, red/blue/brand palette, punchy 2-line headline, phone + website strip.",
+  "fintech / tech / app": "cut-out heroes with phones on one bold colour, 3D characters, bento tiles; clear benefit headline; app-store or link CTA; modern geometric sans; trust signals (licensed, secure).",
+  "real estate / construction": "aspirational property photography, minimal premium layout, gold/navy/green, serif headlines, price and location chips, inspection CTA.",
+  "health / wellness / pharmacy": "calm and credible: natural light, soft greens/blues, clear information hierarchy, no fear imagery, consultation CTA, licence numbers exactly as given.",
+  "events / entertainment / music / comedy": "high energy: countdown, ticket-flyer, dark-neon or riso; performer cut-out, show logotype, starred lists, prices grid, QR; condensed type.",
+  "politics / campaign / association": "campaign family: candidate portrait, huge name, office ribbon, party colours only, slogan strip; dignified, never playful; logos of party/association exactly.",
+  "agency / creative / consulting": "conceptual object-metaphor and minimal-photo ads, editorial labels, two-tone headline, service row; restraint and one clever idea.",
+  "ngo / awareness / national days": "awareness and people-days families: symbolic object or people, one coloured word, short tribute line, respectful palettes; date prominent.",
+  "hospitality / travel": "dreamy destination or illustrated scenes, price-per-night headline, warm teal/sand, booking CTA.",
+  "retail / sales / promos": "sticker badges, bold price, product hero, countdown for deadlines, one loud brand colour, 'Shop now' CTA.",
+  "personal brand / creator / coach": "creator-cover and magazine families: strong portrait, huge hook headline, highlight box, follow/handle bar.",
+};
+export const playbookCatalog = () => Object.entries(INDUSTRY_PLAYBOOK).map(([k, v]) => `- ${k}: ${v}`).join("\n");

@@ -229,6 +229,9 @@ export default function Diy() {
                 </div>
                 {typeof result.remaining === "number" && <p className="text-xs text-muted-foreground">{result.remaining} free design runs left today</p>}
               </div>
+              {result.research?.industry && (
+                <p className="mt-3 max-w-3xl text-sm text-muted-foreground">Designed for <span className="font-semibold text-foreground">{result.research.brand_name || "your brand"}</span> · {result.research.industry}{result.research.goal ? <> — goal: {result.research.goal}</> : null}</p>
+              )}
               {result.copy?.headline && (
                 <p className="mt-3 max-w-3xl text-sm text-muted-foreground">We wrote it as: <span className="font-semibold text-foreground">"{result.copy.headline.replace(/\*/g, "")}"</span>{result.copy.subline ? <> — {result.copy.subline.replace(/\*/g, "")}</> : null}</p>
               )}
