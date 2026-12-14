@@ -286,6 +286,9 @@ ${pairCatalog()}
 GURU DESIGNERS' DESIGN LIBRARY — your HIGHEST-PRIORITY knowledge (studied from ~200 references the studio collected). Every option must visibly evolve one of these families:
 ${libraryCatalog()}
 
+STYLE TREATMENTS you may apply on top of a layout (palette + type feel + art direction; adapt to the brand colours):
+${DIY_STYLES.map((x) => `- ${x.name}: ${x.look}`).join("\n")}
+
 DESIGN BOOKS the studio follows (cite them in "why"):
 ${BOOK_PRINCIPLES}
 
