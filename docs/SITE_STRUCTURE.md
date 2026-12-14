@@ -43,3 +43,18 @@ Every update must keep these rules.
   - Artwork composition is set by the layout, so the subject leaves room for the text.
 - The layouts are distilled from about 120 reference designs and these books: Combining Typefaces, the accessibility playbooks, Tubik and Designing Design Systems.
 - To add a layout, append to LAYOUTS with a render() and an art() composition. It is then available to the AI automatically.
+
+### DIY quality pipeline
+The steps run in this order:
+1. Research produces a brand and industry profile.
+2. The art director plans 5 options (composition plan, layout, palette, fonts, picture treatment).
+3. The creative director's self-review fixes weak plans.
+4. Each option's picture is fetched or painted.
+5. A retoucher check runs: it repaints pictures that have text or defects and finds the focal point.
+6. Pictures are edited: smart crop, graded, duotone, mono or framed; cut-outs get a floor shadow.
+7. The layout is rendered.
+8. QC: the design is rasterised (resvg-wasm) and scored 1–10 by the creative director.
+9. Anything below 8 gets one targeted repair (picture, layout, treatment or copy).
+10. The best 4 are kept, preferring different layouts.
+
+Every step is time-budgeted to stay within the edge function limit.

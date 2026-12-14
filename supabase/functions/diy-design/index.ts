@@ -206,6 +206,24 @@ async function inspectPicture(b: Brain, uri: string, composition: string): Promi
     return { ok: out.ok !== false, focus: { x: Number(out.focus_x) || 0.5, y: Number(out.focus_y) || 0.4 }, issue: out.issue };
   } catch { return { ok: true }; }
 }
+// ---------- Quality gate: render each finished design and have the creative director score it like a client would ----------
+let resvgReady: Promise<void> | null = null;
+const ensureResvg = () => (resvgReady ??= initWasm(fetch("https://unpkg.com/@resvg/resvg-wasm@2.6.2/index_bg.wasm")).catch((e) => { resvgReady = null; throw e; }));
+async function rasterize(svg: string, width = 560): Promise<string | null> {
+  try {
+    await ensureResvg();
+    const png = new Resvg(svg, { fitTo: { mode: "width", value: width }, font: { fontBuffers: [...ttfRaw.values()], loadSystemFonts: false, defaultFontFamily: "Inter" } }).render().asPng();
+    return b64(png.buffer);
+  } catch (e) { console.error("rasterize", e); return null; }
+}
+type Score = { score: number; issues: string; fix: "none" | "picture" | "layout" | "treatment" | "copy" };
+async function scoreDesign(b: Brain, png: string, brief: string): Promise<Score> {
+  try {
+    const out = parseJson<Score>(await think(b, "plan", `You are the creative director of an award-winning studio doing final QC before a paying client sees this design. Be strict. Score 1–10 where 8 means "I would proudly ship this", 10 is award-level. Deduct heavily for: any overlapping or cut-off text, text over busy picture areas, weak contrast, awkward empty or cramped areas, a picture that looks fake/cheap/off-brand/off-industry, visible stray text or watermarks inside the picture, poor alignment, more than one competing focal point, off-brand colours, generic AI look. Reply JSON only: {"score":n,"issues":"short list","fix":"none|picture|layout|treatment|copy"} — fix = the single change that would most improve it.`, [{ text: `Brief summary: ${brief}` }, { media: { mime: "image/png", data: png } }]));
+    return { score: Math.max(1, Math.min(10, Number(out.score) || 6)), issues: String(out.issues || ""), fix: (["none", "picture", "layout", "treatment", "copy"].includes(out.fix) ? out.fix : "picture") as Score["fix"] };
+  } catch { return { score: 7, issues: "", fix: "none" }; }
+}
+
 const imgAspect = (uri: string | null) => (uri ? aspectOf(uri.split(",")[1] || "") : undefined);
 
 type Copy = { brand: string; headline: string; subline: string; details: string[]; cta: string };
@@ -238,6 +256,7 @@ Reply with JSON only, exactly this shape:
 // ---------- Exact text measurement for the layout system (real font metrics via opentype.js) ----------
 // deno-lint-ignore no-explicit-any
 const ttf = new Map<string, any>();
+const ttfRaw = new Map<string, Uint8Array>();
 const BRAND_FONT_WEIGHTS: Record<string, string> = {};
 const fontWeights = (family: string) => DIY_FONTS[family] || BRAND_FONT_WEIGHTS[family] || "400";
 /** Checks a family exists on Google Fonts and which weights it has. */
@@ -259,7 +278,7 @@ async function loadFont(family: string, weight: number) {
   try {
     const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, "+")}:wght@${w}`)).text();
     const url = /url\((https:[^)]+\.ttf)\)/.exec(css)?.[1];
-    if (url) ttf.set(key, opentype.parse(await (await fetch(url)).arrayBuffer()));
+    if (url) { const buf = await (await fetch(url)).arrayBuffer(); ttfRaw.set(key, new Uint8Array(buf)); ttf.set(key, opentype.parse(buf)); }
   } catch (e) { console.error("font", key, e); }
 }
 setMeasurer((t, family, weight, size) => {
@@ -322,7 +341,7 @@ ${paletteCatalog()}
 
 PROCESS
 1. Read the RESEARCH NOTES first — they are your verified brand and industry profile; follow its brand, tone, industry_playbook and must_include exactly. Then analyse the brief: the goal, who it's for, the ONE action people should take, the facts that must appear, brand personality, and anything learned from the uploads. Write this as "summary".
-2. Make exactly 4 options. If the client has a brand (logo, brand colours, brand guide, their own past designs, website or social pages), ALL 4 must stay fully on-brand: brand colours only, the brand's type feel, tone of voice, imagery style and level of formality. Then the options differ only in composition, intensity and layout — never by leaving the brand. Without a brand, they differ on personality:
+2. Make exactly 5 options (we keep the best 4 after quality control; option 5 is your wildcard). If the client has a brand (logo, brand colours, brand guide, their own past designs, website or social pages), ALL 4 must stay fully on-brand: brand colours only, the brand's type feel, tone of voice, imagery style and level of formality. Then the options differ only in composition, intensity and layout — never by leaving the brand. Without a brand, they differ on personality:
    • Option 1 — Clear & confident (minimal/functional): the safest, most on-brief design. Strongest clarity.
    • Option 2 — Bold & expressive: loud type, big colour, energy. If the client uploaded their own past designs, this option continues THAT exact style most closely; say what you kept in "why".
    • Option 3 — Elegant & premium: restraint, space, refined type.
@@ -659,7 +678,7 @@ ${JSON.stringify(planned)}` }]));
         } catch (e) { console.error("critique skipped", e); }
         roles = (finalPlan.assets || []).filter((a) => imgs.some((i) => i.name === a.name));
         plannedBrand = planned.brand_colors || [];
-        opts = finalPlan.options.slice(0, 4);
+        opts = finalPlan.options.slice(0, 5);
       }
       const logoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "logo"));
       const textHex = (text.match(/#[0-9a-fA-F]{6}\b/g) || []);
@@ -690,14 +709,16 @@ ${JSON.stringify(planned)}` }]));
           brandFontsOut = found.map((x) => x.f);
         }
       }
-      results = await Promise.allSettled(opts.map(async (o, i) => {
+      const brief = [research?.brand_name, research?.industry, research?.goal, (research?.brand as { tone_of_voice?: string } | undefined)?.tone_of_voice].filter(Boolean).join(" · ") || text.slice(0, 300);
+      type Built = { o: LOpt; i: number; svg: string; layoutId: string; pair: PairId; P: Palette; source: string; score?: Score };
+      const build = async (o: LOpt, i: number, attempt = 0): Promise<Built> => {
         const layout = layoutFor(o.layout) && allowed.some((l) => l.id === o.layout) ? layoutFor(o.layout)! : allowed[i % allowed.length];
         const pair = (brandPair ? "brand" : o.pair in PAIRS ? o.pair : "jakarta") as PairId;
         const P = enforceBrand(normPalette(o.palette), brandColors);
         const composition = layout.art(P.bg);
         const usePhoto = !!(o.use_photo && photoUri);
         const [pic] = await Promise.all([
-          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(o, composition, format.w, format.h, i, [(research?.brand as { imagery_style?: string } | undefined)?.imagery_style, research?.industry ? `industry: ${research.industry}` : ""].filter(Boolean).join("; ")) : Promise.resolve({ uri: null, source: "none" }),
+          usePhoto ? Promise.resolve({ uri: photoUri, source: "client" }) : composition && (o.art || o.photo_query) ? picture(attempt ? { ...o, photo_query: attempt % 2 ? undefined : o.photo_query } : o, composition, format.w, format.h, i + attempt * 3, [(research?.brand as { imagery_style?: string } | undefined)?.imagery_style, research?.industry ? `industry: ${research.industry}` : ""].filter(Boolean).join("; ")) : Promise.resolve({ uri: null, source: "none" }),
           ensureFonts(pair, layout.id),
         ]);
         let artUri = pic.uri;
@@ -716,12 +737,37 @@ ${JSON.stringify(planned)}` }]));
         const treatment: Treatment = (["full", "graded", "duotone", "mono", "framed"] as Treatment[]).includes(o.treatment as Treatment) ? o.treatment as Treatment : "graded";
         const svg0 = renderLayout(layout, { W: format.w, H: format.h, P, pair, copy: { ...o.copy, brand: o.copy?.brand || "" }, art: artUri, logo: logoUri, logoAspect: logoImg ? aspectOf(logoImg.data) : undefined, photo: usePhoto ? photoUri : null,
           treatment: usePhoto && photoCutout ? "full" : treatment, focus, artAspect: imgAspect(artUri), cutout: usePhoto && photoCutout ? photoUri : null });
-        const svg = await finalise(svg0, {});
-        const path = `diy/results/${day}/${id}/${i + 1}.svg`;
-        const { error } = await db.storage.from(BUCKET).upload(path, new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
+        return { o, i, svg: await finalise(svg0, {}), layoutId: layout.id, pair, P, source: pic.source };
+      };
+      const qc = async (bt: Built) => { const png = Date.now() - t0 < 105_000 ? await rasterize(bt.svg) : null; bt.score = png ? await scoreDesign(brain, png, brief) : { score: 7, issues: "", fix: "none" }; return bt; };
+
+      // 1) Build every candidate and score it.
+      const first = await Promise.allSettled(opts.map((o, i) => build(o, i).then(qc)));
+      let built = first.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      // 2) Repair anything below ship quality (one targeted fix each, while time allows).
+      const weak = built.filter((b) => (b.score?.score ?? 7) < 8 && b.score?.fix !== "none");
+      if (weak.length && Date.now() - t0 < 80_000) {
+        const alts = allowed.map((l) => l.id);
+        const repaired = await Promise.allSettled(weak.map((b) => {
+          const f = b.score!.fix, o = { ...b.o };
+          if (f === "layout") o.layout = alts.find((x) => x !== b.layoutId && !built.some((y) => y.layoutId === x)) || alts.find((x) => x !== b.layoutId) || o.layout;
+          if (f === "treatment") o.treatment = o.treatment === "framed" ? "duotone" : "framed";
+          if (f === "copy" && o.copy?.subline) o.copy = { ...o.copy, subline: "", bullets: (o.copy.bullets || []).slice(0, 3) };
+          return build(o, b.i, 1).then(qc);
+        }));
+        repaired.forEach((r, k) => { if (r.status === "fulfilled" && (r.value.score?.score ?? 0) > (weak[k].score?.score ?? 0)) built = built.map((x) => (x === weak[k] ? r.value : x)); });
+      }
+      // 3) Keep the best 4, preferring different layouts.
+      built.sort((x, y) => (y.score?.score ?? 0) - (x.score?.score ?? 0));
+      const chosen: Built[] = [];
+      for (const bt of built) if (chosen.length < 4 && !chosen.some((c) => c.layoutId === bt.layoutId)) chosen.push(bt);
+      for (const bt of built) if (chosen.length < 4 && !chosen.includes(bt)) chosen.push(bt);
+      results = await Promise.allSettled(chosen.map(async (bt, k) => {
+        const path = `diy/results/${day}/${id}/${k + 1}.svg`;
+        const { error } = await db.storage.from(BUCKET).upload(path, new Blob([bt.svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
         if (error) throw error;
-        const fixed: LOpt = { ...o, layout: layout.id, pair, palette: P };
-        return { title: o.title, why: o.why, style: layout.id, picture: pic.source, spec: JSON.stringify(fixed), art: o.art || null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
+        const fixed: LOpt = { ...bt.o, layout: bt.layoutId, pair: bt.pair, palette: bt.P };
+        return { title: bt.o.title, why: bt.o.why, style: bt.layoutId, picture: bt.source, quality: bt.score?.score, spec: JSON.stringify(fixed), art: bt.o.art || null, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, w: format.w, h: format.h };
       }));
     } else {
       // ===== Logos: drawn as clean vector marks =====
