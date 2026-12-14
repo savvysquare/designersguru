@@ -8,7 +8,7 @@ import { encode as b64 } from "https://deno.land/std@0.168.0/encoding/base64.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as JSZip from "https://esm.sh/jszip@3.10.1";
 import { DIY_FONTS, DIY_FORMATS, DIY_STYLES } from "../_shared/diy-styles.ts";
-import { libraryCatalog } from "../_shared/diy-library.ts";
+import { BOOK_PRINCIPLES, libraryCatalog } from "../_shared/diy-library.ts";
 import * as opentype from "https://esm.sh/opentype.js@1.3.4";
 import { catalog, enforceBrand, paletteCatalog, type Copy as LCopy, layoutFor, layoutsForFormat, normPalette, type PairId, PAIRS, pairCatalog, type Palette, setMeasurer } from "../_shared/diy-layouts.ts";
 
@@ -285,6 +285,9 @@ ${pairCatalog()}
 
 GURU DESIGNERS' DESIGN LIBRARY — your HIGHEST-PRIORITY knowledge (studied from ~200 references the studio collected). Every option must visibly evolve one of these families:
 ${libraryCatalog()}
+
+DESIGN BOOKS the studio follows (cite them in "why"):
+${BOOK_PRINCIPLES}
 
 HOUSE PALETTES (from our best work — use one, or adapt it to the client's brand/logo colours):
 ${paletteCatalog()}
