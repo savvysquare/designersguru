@@ -460,8 +460,8 @@ function isPublicUrl(raw: string) {
 }
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-type InFile = { url: string; name: string; type: string; colors?: string[]; cutout?: boolean };
-type Img = { name: string; mime: string; data: string; colors?: string[]; cutout?: boolean };
+type InFile = { url: string; name: string; type: string; colors?: string[]; cutoutUrl?: string };
+type Img = { name: string; mime: string; data: string; colors?: string[]; cutout?: string };
 
 async function fetchMedia(url: string, max = 9_000_000) {
   const r = await fetchWithTimeout(url, 12000);
@@ -572,7 +572,7 @@ serve(async (req) => {
     const uploadPrefix = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/diy/uploads/`;
     const files: InFile[] = (Array.isArray(body.files) ? body.files : [])
       .filter((f: InFile) => f && typeof f.url === "string" && f.url.startsWith(uploadPrefix))
-      .slice(0, 12).map((f: InFile) => ({ url: f.url, name: clip(f.name, 120) || "file", type: clip(f.type, 80), colors: Array.isArray(f.colors) ? f.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [], cutout: !!f.cutout }));
+      .slice(0, 12).map((f: InFile) => ({ url: f.url, name: clip(f.name, 120) || "file", type: clip(f.type, 80), colors: Array.isArray(f.colors) ? f.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [], cutoutUrl: typeof f.cutoutUrl === "string" && f.cutoutUrl.startsWith(uploadPrefix) ? f.cutoutUrl : undefined }));
     const variationOf = body.variationOf && typeof body.variationOf === "object" ? { title: clip(body.variationOf.title, 60), spec: clip(body.variationOf.spec, 6000), art: clip(body.variationOf.art, 1500) } : null;
     if (!variationOf && !text && !files.length) return json({ error: "Drop in a few words, a link or a file so we know what to design." }, 400);
 
@@ -588,12 +588,12 @@ serve(async (req) => {
     const docFiles = files.filter((f) => !f.type.startsWith("image/")).slice(0, 4);
     const links = variationOf ? [] : [...new Set((text.match(/https?:\/\/[^\s<>"')\]]+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, "")))].slice(0, 5);
     const [imgData, docParts, linkResults] = await Promise.all([
-      Promise.all(imgFiles.map((f) => fetchMedia(f.url, 5_000_000).catch(() => null))),
+      Promise.all(imgFiles.map(async (f) => { const m = await fetchMedia(f.url, 5_000_000).catch(() => null); const c = f.cutoutUrl ? await fetchMedia(f.cutoutUrl, 6_000_000).catch(() => null) : null; return m ? { ...m, cutout: c ? `data:image/png;base64,${c.data}` : undefined } : null; })),
       Promise.all(docFiles.map(readDoc)),
       Promise.all(links.map(readLink)),
     ]);
     const imgs: Img[] = [];
-    imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors, cutout: imgFiles[k]?.cutout }); });
+    imgData.forEach((m, k) => { if (m && IMAGE_TYPES.includes(m.mime)) imgs.push({ name: `img${imgs.length + 1}`, mime: m.mime, data: m.data, colors: imgFiles[k]?.colors, cutout: m.cutout }); });
     for (const l of linkResults) {
       if (l.logo && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.logo, colors: l.colors });
       if (l.image && imgs.length < 9) imgs.push({ name: `img${imgs.length + 1}`, ...l.image });
@@ -613,7 +613,7 @@ serve(async (req) => {
     let research: Record<string, unknown> | null = null;
     const briefParts = (): Part[] => {
       const parts: Part[] = [{ text: `The client wants a ${format.label}. Everything they dropped in:\n\n"""\n${text || "(no text — work from the files)"}\n"""\n\n${imgs.length ? `Images attached, in order: ${imgs.map((i) => i.name).join(", ")}.` : "No images attached."}` }];
-      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.cutout ? " (background already removed — a clean cut-out)" : ""}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
+      imgs.forEach((i) => { parts.push({ text: `${i.name}${i.cutout ? " (a clean background-removed cut-out of this photo is also available)" : ""}${i.colors?.length ? ` (its main colours: ${i.colors.join(", ")})` : ""}:` }); parts.push({ media: { mime: i.mime, data: i.data } }); });
       for (const d of docParts) if (d) parts.push(d);
       for (const l of linkResults) if (l.text) parts.push({ text: l.text });
       for (const pdf of linkPdfs.slice(0, 2)) parts.push({ media: { mime: "application/pdf", data: pdf } });
@@ -688,8 +688,8 @@ ${JSON.stringify(planned)}` }]));
       const brandColors: string[] = variationOf ? (Array.isArray(body.brandColors) ? body.brandColors : []) : [...(logoImg?.colors || []), ...textHex, ...researchColors, ...(Array.isArray(plannedBrand) ? plannedBrand : []), ...linkColors, ...ownDesigns].slice(0, 6);
       const photoImg = imgs.find((i) => roles.some((r) => r.name === i.name && r.role === "photo"));
       const logoUri = logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null;
-      const photoUri = photoImg ? `data:${photoImg.mime};base64,${photoImg.data}` : null;
       const photoCutout = !!photoImg?.cutout;
+      const photoUri = photoImg ? photoImg.cutout || `data:${photoImg.mime};base64,${photoImg.data}` : null;
       const allowed = layoutsForFormat(category);
       copyOut = opts[0]?.copy || null;
       brandColorsOut = brandColors;

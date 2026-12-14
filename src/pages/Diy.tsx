@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Check, Download, FileText, Link2, Loader2, Megaphone, MessageCircle, Palette, Paperclip, PenTool, RefreshCw, Scissors, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowRight, Check, Download, FileText, Link2, Loader2, Megaphone, MessageCircle, Palette, Paperclip, PenTool, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/hooks/use-toast";
 import { CardHeader } from "@/components/card/CardUI";
@@ -13,7 +13,7 @@ const MAX_FILES = 10;
 const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,.pdf,.docx,.txt,.md,.csv";
 const STAGES = ["Reading everything you sent", "Opening your links and documents", "Polishing your words", "Choosing four design directions", "Designing your options", "Checking spacing, spelling and contrast", "Almost there — final touches"];
 
-type Upload = { url: string; name: string; type: string; preview?: string; colors?: string[]; cutout?: boolean };
+type Upload = { url: string; name: string; type: string; preview?: string; colors?: string[]; cutoutUrl?: string };
 
 const isImage = (f: File) => f.type.startsWith("image/");
 const docType = (f: File) => f.type || (/\.docx$/i.test(f.name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.pdf$/i.test(f.name) ? "application/pdf" : "text/plain");
@@ -80,29 +80,29 @@ export default function Diy() {
     const batch = list.slice(0, room);
     setUploading((n) => n + batch.length);
     await Promise.all(batch.map(async (f) => {
-      try { const u = await uploadFile(f); setFiles((cur) => [...cur, u]); }
+      try { const u = await uploadFile(f); setFiles((cur) => [...cur, u]); pendingCutouts.current.push(autoCutout(u, f)); }
       catch (e) { toast({ title: "Couldn't add a file", description: (e as Error).message || "Please check your connection and try again.", variant: "destructive" }); }
       finally { setUploading((n) => n - 1); }
     }));
   };
 
-  const [cutting, setCutting] = useState<string | null>(null);
-  /** Removes a photo's background right on the phone (free, private) so it can be placed like a studio cut-out. */
-  const cutOut = async (f: Upload) => {
-    setCutting(f.url);
+  /** Automatic step: every photo gets a clean cut-out made quietly in the background (free, on the device). The engine decides whether to use it. */
+  const pendingCutouts = useRef<Promise<void>[]>([]);
+  const filesRef = useRef<Upload[]>([]);
+  useEffect(() => { filesRef.current = files; }, [files]);
+  const autoCutout = async (f: Upload, file: File) => {
     try {
+      if (!f.preview || file.type === "image/svg+xml") return;
+      // Skip logos/graphics: already transparent or very few colours.
+      if ((f.colors?.length || 0) <= 2 && file.type === "image/png") return;
       const { removeBackground } = await import("@imgly/background-removal");
-      const src = await (await fetch(f.url)).blob();
-      const png = await removeBackground(src, { output: { format: "image/png", quality: 0.9 } });
+      const png = await removeBackground(file, { output: { format: "image/png", quality: 0.9 } });
       const path = `diy/uploads/${crypto.randomUUID()}.png`;
       const { error } = await supabase.storage.from("brief-uploads").upload(path, png, { contentType: "image/png" });
-      if (error) throw error;
-      const url = supabase.storage.from("brief-uploads").getPublicUrl(path).data.publicUrl;
-      setFiles((cur) => cur.map((x) => (x.url === f.url ? { ...x, url, preview: url, type: "image/png", cutout: true } : x)));
-      toast({ title: "Background removed", description: "This photo will be placed as a clean cut-out." });
-    } catch {
-      toast({ title: "Couldn't cut this one out", description: "We'll still edit and crop it for you.", variant: "destructive" });
-    } finally { setCutting(null); }
+      if (error) return;
+      const cutoutUrl = supabase.storage.from("brief-uploads").getPublicUrl(path).data.publicUrl;
+      setFiles((cur) => cur.map((x) => (x.url === f.url ? { ...x, cutoutUrl } : x)));
+    } catch { /* the engine still crops and grades the original */ }
   };
 
   const run = async (variationOf?: DiyOption) => {
@@ -113,11 +113,13 @@ export default function Diy() {
     setRunning(true);
     setOpen(null);
     setHandoff("");
+    // Give background cut-outs a moment to finish so the engine can use them.
+    if (pendingCutouts.current.length) await Promise.race([Promise.allSettled(pendingCutouts.current), new Promise((r) => setTimeout(r, 12000))]);
     setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     try {
       const body = {
         category: variationOf ? result?.kind || kind : kind,
-        text, files: files.map(({ url, name, type, colors, cutout }) => ({ url, name, type, colors, cutout })),
+        text, files: filesRef.current.map(({ url, name, type, colors, cutoutUrl }) => ({ url, name, type, colors, cutoutUrl })),
         ...(variationOf ? { variationOf: { title: variationOf.title.split(" · ")[0], spec: variationOf.spec, art: variationOf.art }, copy: result?.copy, roles: result?.roles, brandColors: result?.brandColors, brandFonts: result?.brandFonts } : {}),
       };
       const { data, error } = await supabase.functions.invoke("diy-design", { body });
@@ -191,12 +193,7 @@ export default function Diy() {
                 <div className="flex flex-wrap gap-2 px-3 pb-2">
                   {files.map((f, i) => (
                     <div key={f.url} className="relative flex h-16 items-center gap-2 overflow-hidden rounded-2xl border border-border bg-secondary pr-7">
-                      {f.preview ? <img src={f.preview} alt={f.name} className={`h-16 w-16 ${f.cutout ? "object-contain bg-[repeating-conic-gradient(#eee_0_25%,#fff_0_50%)] bg-[length:10px_10px]" : "object-cover"}`} /> : <span className="flex h-16 w-12 items-center justify-center pl-2"><FileText className="h-6 w-6 text-primary" /></span>}
-                      {f.preview && !f.cutout && (
-                        <button type="button" onClick={() => cutOut(f)} disabled={!!cutting} className="absolute inset-x-1 bottom-1 inline-flex h-5 items-center justify-center gap-1 rounded-full bg-foreground/80 text-[9px] font-bold text-background">
-                          {cutting === f.url ? <Loader2 className="h-3 w-3 animate-spin" /> : <Scissors className="h-3 w-3" />} Cut out
-                        </button>
-                      )}
+                      {f.preview ? <img src={f.preview} alt={f.name} className="h-16 w-16 object-cover" /> : <span className="flex h-16 w-12 items-center justify-center pl-2"><FileText className="h-6 w-6 text-primary" /></span>}
                       {!f.preview && <span className="max-w-[9rem] truncate text-xs font-semibold">{f.name}</span>}
                       <button type="button" onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`} className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background"><X className="h-3 w-3" /></button>
                     </div>
@@ -210,7 +207,7 @@ export default function Diy() {
                   <span className="hidden truncate text-xs text-muted-foreground sm:inline">Images, PDF, Word or text · up to {MAX_FILES}</span>
                   {linkCount > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-pastel-orange px-2.5 py-1 text-[11px] font-bold text-primary"><Link2 className="h-3 w-3" />{linkCount} link{linkCount > 1 ? "s" : ""}</span>}
                 </div>
-                <button type="button" onClick={() => run()} disabled={running || uploading > 0 || !!cutting} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 disabled:opacity-60">
+                <button type="button" onClick={() => run()} disabled={running || uploading > 0} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 disabled:opacity-60">
                   {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} {running ? "Designing…" : "Design it"}
                 </button>
               </div>
